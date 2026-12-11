@@ -496,16 +496,20 @@
                                             }
 
                                             // Resolve image
+                                            $defaultProductImage = method_exists($product, 'getProductImageUrl')
+                                                ? $product->getProductImageUrl($product->thumbnail)
+                                                : asset('frontend/assets/images/no-image.png');
                                             $productImage = null;
                                             if (!empty($cartItem->variant) && !empty($cartItem->variant->image)) {
-                                                $productImage = asset(
-                                                    'backend/assets/images/product/' . $cartItem->variant->image,
-                                                );
+                                                $resolvedVariantImg = method_exists($product, 'resolveImageUrl')
+                                                    ? $product->resolveImageUrl($cartItem->variant->image, '')
+                                                    : asset('backend/assets/images/product/' . $cartItem->variant->image);
+                                                if ($resolvedVariantImg !== '') {
+                                                    $productImage = $resolvedVariantImg;
+                                                }
                                             }
                                             if (!$productImage) {
-                                                $productImage = method_exists($product, 'getProductImageUrl')
-                                                    ? $product->getProductImageUrl($product->thumbnail)
-                                                    : asset('frontend/assets/images/no-image.png');
+                                                $productImage = $defaultProductImage;
                                             }
                                         @endphp
                                         <div class="d-flex w-100 mb-3 gap-3 align-items-start checkoutSummaryItem">
@@ -513,6 +517,7 @@
                                                 class="flex-shrink-0">
                                                 <img src="{{ $productImage }}" alt="{{ $product->name }}"
                                                     class="checkoutSummaryImg bgiImg"
+                                                    onerror="this.onerror=null;this.src='{{ $defaultProductImage }}';"
                                                     style="width:60px;height:60px;object-fit:contain;">
                                             </a>
                                             <div class="flex-grow-1 min-w-0">
@@ -694,7 +699,7 @@
                         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                     </div>
                     <div class="modal-body" id="couponModalBody">
-                        <p class="text-secondary small mb-3">Coupons are calculated on selling price.</p>
+                        <p class="text-secondary small mb-3">Coupons are calculated on selling price. Minimum order and maximum discount rules are checked against your order.</p>
                         <div id="couponList">
                             @include('frontend.partials.available-coupons-list', [
                                 'availableCoupons' => $availableCoupons ?? collect(),
@@ -1023,13 +1028,13 @@
                                 document.querySelectorAll('.coupon-apply-btn').forEach(function(btn) {
                                     var btnCode = btn.getAttribute('data-code');
                                     if (data.coupon_code && btnCode && btnCode === data.coupon_code) {
-                                        btn.classList.remove('apply-blue');
-                                        btn.classList.add('applied-red');
-                                        btn.textContent = 'Applied';
+                                        btn.classList.remove('apply-blue', 'btn-primary', 'btn-purple');
+                                        btn.classList.add('applied-red', 'btn-success', 'bg-success');
+                                        btn.textContent = '✓ Applied';
                                         btn.disabled = true;
                                     } else {
-                                        btn.classList.remove('applied-red');
-                                        btn.classList.add('apply-blue');
+                                        btn.classList.remove('applied-red', 'btn-success', 'bg-success');
+                                        btn.classList.add('apply-blue', 'btn-primary', 'btn-purple');
                                         btn.textContent = 'Apply';
                                         btn.disabled = false;
                                     }
@@ -1076,8 +1081,8 @@
 
                                 // update coupon modal buttons
                                 document.querySelectorAll('.coupon-apply-btn').forEach(function(btn) {
-                                    btn.classList.remove('applied-red');
-                                    btn.classList.add('apply-blue');
+                                    btn.classList.remove('applied-red', 'btn-success', 'bg-success');
+                                    btn.classList.add('apply-blue', 'btn-primary', 'btn-purple');
                                     btn.textContent = 'Apply';
                                     btn.disabled = false;
                                 });
@@ -1107,13 +1112,13 @@
                         applied = (btn.getAttribute('data-code') === "{{ $couponCode }}");
                     @endif
                     if (applied) {
-                        btn.classList.remove('apply-blue');
-                        btn.classList.add('applied-red');
-                        btn.textContent = 'Applied';
+                        btn.classList.remove('apply-blue', 'btn-primary', 'btn-purple');
+                        btn.classList.add('applied-red', 'btn-success', 'bg-success');
+                        btn.textContent = '✓ Applied';
                         btn.disabled = true;
                     } else {
-                        btn.classList.remove('applied-red');
-                        btn.classList.add('apply-blue');
+                        btn.classList.remove('applied-red', 'btn-success', 'bg-success');
+                        btn.classList.add('apply-blue', 'btn-primary', 'btn-purple');
                         btn.textContent = 'Apply';
                         btn.disabled = false;
                     }

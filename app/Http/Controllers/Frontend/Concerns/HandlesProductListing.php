@@ -116,11 +116,29 @@ trait HandlesProductListing
             ->orderBy('id')
             ->get();
 
+        // Catch-all categories like "All Fragrances" should display all active products rather than filtering to 0 items
+        $allFragrancesCategoryIds = $categories->filter(function ($cat) {
+            $slug = strtolower(trim((string) ($cat->slug ?? '')));
+            $name = strtolower(trim((string) ($cat->name ?? '')));
+            return in_array($slug, ['all-fragrances', 'all-fragrance', 'all', 'all-products'], true)
+                || in_array($name, ['all fragrances', 'all fragrance', 'all products'], true);
+        })->pluck('id')->map(fn($id) => (int) $id)->all();
+
+        $effectiveCategoryIds = array_values(array_diff($selectedCategoryIds, $allFragrancesCategoryIds));
+        $effectiveCategoryId = (count($effectiveCategoryIds) === 1)
+            ? $effectiveCategoryIds[0]
+            : (($categoryId && !in_array($categoryId, $allFragrancesCategoryIds, true)) ? $categoryId : null);
+
         $priceSql = Category::productPriceSql('products');
 
         $productsQuery = Product::query()
             ->where('products.status', 1)
-            ->with(['brand', 'category'])
+            ->with([
+                'brand',
+                'category',
+                'variants' => fn($q) => $q->where('status', 1)->orderBy('price'),
+                'variants.variantAttributes.attributeValue',
+            ])
             ->when($search !== '', function ($query) use ($search) {
                 $cleanSearch = preg_replace('/[\s\-_]+/', '', $search);
                 $query->where(function ($q) use ($search, $cleanSearch) {
@@ -158,10 +176,10 @@ trait HandlesProductListing
                         });
                 });
             })
-            ->tap(fn($query) => $this->applyListingGenderFilter($query, $selectedGenders, $categoryId, $subcategoryId, $onSale))
-            ->when(!empty($selectedCategoryIds), fn($query) => $query->inCategories($selectedCategoryIds))
-            ->when(empty($selectedCategoryIds) && $subcategoryId, fn($query) => $query->inSubcategory($subcategoryId))
-            ->when(empty($selectedCategoryIds) && ! $subcategoryId && $categoryId, fn($query) => $query->inCategory($categoryId))
+            ->tap(fn($query) => $this->applyListingGenderFilter($query, $selectedGenders, $effectiveCategoryId, $subcategoryId, $onSale))
+            ->when(!empty($effectiveCategoryIds), fn($query) => $query->inCategories($effectiveCategoryIds))
+            ->when(empty($effectiveCategoryIds) && $subcategoryId, fn($query) => $query->inSubcategory($subcategoryId))
+            ->when(empty($effectiveCategoryIds) && ! $subcategoryId && $effectiveCategoryId, fn($query) => $query->inCategory($effectiveCategoryId))
             ->when($filter === 'best_selling', function ($query) {
                 if (Product::where('status', 1)->where('is_best_selling', 1)->exists()) {
                     $query->where('products.is_best_selling', 1);
@@ -793,12 +811,19 @@ trait HandlesProductListing
 
         $selectedPriceKeys = $this->selectedPriceKeys();
 
+        $allCategoryIds = Category::where(function ($q) {
+            $q->whereIn(\Illuminate\Support\Facades\DB::raw('LOWER(TRIM(slug))'), ['all-fragrances', 'all-fragrance', 'all', 'all-products'])
+              ->orWhereIn(\Illuminate\Support\Facades\DB::raw('LOWER(TRIM(name))'), ['all fragrances', 'all fragrance', 'all products']);
+        })->pluck('id')->map(fn($id) => (int) $id)->all();
+
+        $effectiveSuperCatIds = array_values(array_diff($selectedCategoryIds, $allCategoryIds));
+
         $baseQuery = Product::query()
             ->where('status', 1)
             ->where('discount', '>', 0)
             ->when(
-                !empty($selectedCategoryIds),
-                fn($query) => $query->inCategories($selectedCategoryIds)
+                !empty($effectiveSuperCatIds),
+                fn($query) => $query->inCategories($effectiveSuperCatIds)
             );
 
         $priceRanges = $this->buildPriceRangesWithCounts(clone $baseQuery);

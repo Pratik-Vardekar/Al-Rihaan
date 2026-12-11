@@ -20,7 +20,7 @@ class ContactEnquiryUserMail extends Mailable
     public function envelope(): Envelope
     {
         return new Envelope(
-            subject: 'Thank you for contacting Watch',
+            subject: 'Thank you for reaching out - Al Rihan Perfumes',
         );
     }
 

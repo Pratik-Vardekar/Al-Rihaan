@@ -287,7 +287,17 @@ class Product extends Model
 
     public function inStock(): bool
     {
-        return (int) ($this->quantity ?? 0) > 0;
+        if ((int) ($this->quantity ?? 0) > 0) {
+            return true;
+        }
+
+        if ($this->relationLoaded('variants')) {
+            return $this->variants->where('status', 1)->contains(function ($v) {
+                return (int) ($v->quantity ?? 0) > 0;
+            });
+        }
+
+        return $this->variants()->where('status', 1)->where('quantity', '>', 0)->exists();
     }
 
     public function isOutOfStock(): bool
@@ -423,16 +433,50 @@ class Product extends Model
         }));
     }
 
-    private function absoluteImageUrl(?string $file, bool $useAsset = false): string
+    public function resolveImageUrl(?string $file, ?string $fallback = null, bool $useAsset = true): string
     {
-        if (is_string($file) && $file !== '') {
+        if (is_string($file) && trim($file) !== '') {
+            $file = trim($file);
+
             if (str_starts_with($file, 'http://') || str_starts_with($file, 'https://')) {
                 return $file;
             }
 
-            $path = self::PRODUCT_IMAGE_DIR . ltrim($file, '/');
+            $clean = ltrim(str_replace('\\', '/', $file), '/');
+            $relative = str_starts_with($clean, 'backend/')
+                ? $clean
+                : self::PRODUCT_IMAGE_DIR . $clean;
 
-            return $useAsset ? asset($path) : url($path);
+            $baseFile = base_path($relative);
+            $publicFile = public_path($relative);
+
+            if (! file_exists($baseFile) && file_exists($publicFile)) {
+                $baseDir = dirname($baseFile);
+                if (! file_exists($baseDir)) {
+                    @mkdir($baseDir, 0755, true);
+                }
+                @copy($publicFile, $baseFile);
+            }
+
+            if (file_exists($baseFile)) {
+                return $useAsset ? asset($relative) : url($relative);
+            }
+
+            if (file_exists($publicFile)) {
+                $publicRelative = 'public/' . $relative;
+                return $useAsset ? asset($publicRelative) : url($publicRelative);
+            }
+
+            return $fallback ?? ($useAsset ? asset($relative) : url($relative));
+        }
+
+        return $fallback ?? ($useAsset ? asset(self::FALLBACK_IMAGE) : static::fallbackImageUrl());
+    }
+
+    private function absoluteImageUrl(?string $file, bool $useAsset = false): string
+    {
+        if (is_string($file) && trim($file) !== '') {
+            return $this->resolveImageUrl($file, $useAsset ? asset(self::FALLBACK_IMAGE) : static::fallbackImageUrl(), $useAsset);
         }
 
         return $useAsset ? asset(self::FALLBACK_IMAGE) : static::fallbackImageUrl();

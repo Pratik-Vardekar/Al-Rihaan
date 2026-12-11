@@ -45,7 +45,12 @@ class HomeController extends Controller
 
         $bestSellingProducts = Product::where('status', 1)
             ->where('is_best_selling', 1)
-            ->with(['brand', 'category'])
+            ->with([
+                'brand',
+                'category',
+                'variants' => fn($q) => $q->where('status', 1)->orderBy('price'),
+                'variants.variantAttributes.attributeValue',
+            ])
             ->withCount([
                 'reviews as reviews_count' => fn($query) => $query->where('status', 1),
             ])
@@ -61,7 +66,12 @@ class HomeController extends Controller
 
         $newArrivalsProducts = Product::where('status', 1)
             ->where('is_new_arrival', 1)
-            ->with(['brand', 'category'])
+            ->with([
+                'brand',
+                'category',
+                'variants' => fn($q) => $q->where('status', 1)->orderBy('price'),
+                'variants.variantAttributes.attributeValue',
+            ])
             ->withCount([
                 'reviews as reviews_count' => fn($query) => $query->where('status', 1),
             ])
@@ -71,7 +81,12 @@ class HomeController extends Controller
 
         if ($newArrivalsProducts->isEmpty()) {
             $newArrivalsProducts = Product::where('status', 1)
-                ->with(['brand', 'category'])
+                ->with([
+                    'brand',
+                    'category',
+                    'variants' => fn($q) => $q->where('status', 1)->orderBy('price'),
+                    'variants.variantAttributes.attributeValue',
+                ])
                 ->withCount([
                     'reviews as reviews_count' => fn($query) => $query->where('status', 1),
                 ])

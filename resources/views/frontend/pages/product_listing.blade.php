@@ -153,6 +153,8 @@
                             <div class="filter-options" style="{{ $openCategories ? 'display:block;' : 'display:none;' }}">
                                 @foreach ($categories as $category)
                                     @php
+                                        $isAllFragrancesCat = in_array(strtolower(trim((string) ($category->slug ?? ''))), ['all-fragrances', 'all-fragrance', 'all', 'all-products'], true)
+                                            || in_array(strtolower(trim((string) ($category->name ?? ''))), ['all fragrances', 'all fragrance', 'all products'], true);
                                         $catChecked =
                                             in_array((string) $category->id, $selectedCategories, true) ||
                                             in_array((string) $category->slug, $selectedCategories, true) ||
@@ -162,6 +164,7 @@
                                     @endphp
                                     <label>
                                         <input type="checkbox" name="category[]" value="{{ $category->id }}"
+                                            data-all-category="{{ $isAllFragrancesCat ? '1' : '0' }}"
                                             {{ $catChecked ? 'checked' : '' }}>
                                         <span>{{ $category->name }}</span>
                                     </label>
@@ -540,6 +543,17 @@
                                 }
                             }
                         } else {
+                            if (name === 'category[]') {
+                                if (this.getAttribute('data-all-category') === '1' && this.checked) {
+                                    filterForm.querySelectorAll('input[name="category[]"]').forEach(function(catChk) {
+                                        if (catChk !== chk) catChk.checked = false;
+                                    });
+                                } else if (this.getAttribute('data-all-category') !== '1' && this.checked) {
+                                    filterForm.querySelectorAll('input[name="category[]"][data-all-category="1"]').forEach(function(allCatChk) {
+                                        allCatChk.checked = false;
+                                    });
+                                }
+                            }
                             // Category, gender, price, notes, brand
                             syncCollectionCheckboxes();
                         }
@@ -606,72 +620,6 @@
             // 6. Browser popstate (back/forward)
             window.addEventListener('popstate', function() {
                 window.location.reload();
-            });
-
-            // 7. Delegated AJAX Add to Cart
-            document.addEventListener('click', function(e) {
-                const btnEl = e.target.closest('.js-add-to-cart');
-                if (!btnEl) return;
-                e.preventDefault();
-                e.stopPropagation();
-
-                if (btnEl.getAttribute('data-busy') === '1') return;
-
-                const addUrl = btnEl.getAttribute('data-url');
-                const csrfMeta = document.querySelector('meta[name="csrf-token"]');
-                const csrfToken = csrfMeta ? csrfMeta.getAttribute('content') : '';
-
-                if (!addUrl) return;
-
-                btnEl.setAttribute('data-busy', '1');
-                btnEl.disabled = true;
-                const originalHtml = btnEl.innerHTML;
-                btnEl.innerHTML = '<span>Adding...</span>';
-
-                fetch(addUrl, {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'X-CSRF-TOKEN': csrfToken,
-                        'X-Requested-With': 'XMLHttpRequest',
-                        'Accept': 'application/json'
-                    },
-                    body: JSON.stringify({ quantity: 1 })
-                })
-                .then(res => res.json())
-                .then(data => {
-                    btnEl.removeAttribute('data-busy');
-                    btnEl.disabled = false;
-                    btnEl.innerHTML = originalHtml;
-
-                    if (typeof lucide !== 'undefined') {
-                        lucide.createIcons();
-                    }
-
-                    if (data.status || data.success) {
-                        if (typeof window.showToast === 'function') {
-                            window.showToast(data.message || 'Product added to cart!', 'success');
-                        }
-                        if (typeof window.updateCartBadge === 'function' && typeof data.cart_count !== 'undefined') {
-                            window.updateCartBadge(data.cart_count);
-                        }
-                    } else {
-                        if (typeof window.showToast === 'function') {
-                            window.showToast(data.message || 'Could not add product to cart.', 'error');
-                        }
-                    }
-                })
-                .catch(err => {
-                    btnEl.removeAttribute('data-busy');
-                    btnEl.disabled = false;
-                    btnEl.innerHTML = originalHtml;
-                    if (typeof lucide !== 'undefined') {
-                        lucide.createIcons();
-                    }
-                    if (typeof window.showToast === 'function') {
-                        window.showToast('Something went wrong. Please try again.', 'error');
-                    }
-                });
             });
 
         });

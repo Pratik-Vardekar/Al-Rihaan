@@ -19,6 +19,7 @@ class Coupon extends Model
         'usage_limit',
         'used_count',
         'status',
+        'show_in_header',
 
         'category_ids',
         'product_ids',
@@ -267,12 +268,11 @@ class Coupon extends Model
                 continue;
             }
 
-            $sellingPrice = (float) ($product->selling_price ?? 0);
-            if ($sellingPrice <= 0) {
-                $sellingPrice = (float) ($product->price ?? 0);
-            }
+            [, $sellingPrice] = $this->resolveCartItemPricing($cartItem);
             $eligibleSubtotal += $sellingPrice * (int) $cartItem->quantity;
         }
+
+        $eligibleSubtotal = round($eligibleSubtotal, 2);
 
         if ($eligibleSubtotal <= 0) {
             return [
@@ -285,7 +285,7 @@ class Coupon extends Model
         $rangeCheck = $this->amountRangeMessage($eligibleSubtotal);
         if ($rangeCheck !== null) {
             return [
-                'eligible_subtotal' => round($eligibleSubtotal, 2),
+                'eligible_subtotal' => $eligibleSubtotal,
                 'discount' => 0,
                 'message' => $rangeCheck,
             ];
@@ -356,11 +356,7 @@ class Coupon extends Model
                 continue;
             }
 
-            $mrp = (float) ($product->price ?? 0);
-            $sellingPrice = (float) ($product->selling_price ?? 0);
-            if ($sellingPrice <= 0) {
-                $sellingPrice = $mrp;
-            }
+            [$mrp, $sellingPrice] = $this->resolveCartItemPricing($cartItem);
             $quantity = (int) $cartItem->quantity;
 
             $eligibleItems[] = [
@@ -376,7 +372,7 @@ class Coupon extends Model
 
         $minimumAmount = !empty($this->minimum_amount) ? (float) $this->minimum_amount : null;
         $maximumDiscount = !empty($this->maximum_discount) ? (float) $this->maximum_discount : null;
-        $eligibleSubtotal = array_sum(array_column($eligibleItems, 'line_selling'));
+        $eligibleSubtotal = round(array_sum(array_column($eligibleItems, 'line_selling')), 2);
         $meetsMinimum = $minimumAmount === null || $eligibleSubtotal >= $minimumAmount;
         $meetsMaximum = true;
 
@@ -424,6 +420,52 @@ class Coupon extends Model
             'maximum_discount' => $maximumDiscount,
             'applicability' => $this->getApplicabilityDetails(),
         ];
+    }
+
+    /**
+     * Resolve effective [mrp, selling_price] for a cart or buy-now item, including variant & custom prices.
+     *
+     * @return array{0: float, 1: float}
+     */
+    private function resolveCartItemPricing($cartItem): array
+    {
+        $product = $cartItem->product ?? null;
+        $mrp = (float) ($cartItem->resolved_price ?? ($product->price ?? 0));
+        $sellingPrice = (float) ($cartItem->resolved_selling_price ?? ($product->selling_price ?? 0));
+
+        if ($sellingPrice <= 0) {
+            $sellingPrice = $mrp;
+        }
+
+        if (!isset($cartItem->resolved_selling_price)) {
+            if (!empty($cartItem->variant)) {
+                if ((float) ($cartItem->variant->selling_price ?? 0) > 0) {
+                    $sellingPrice = (float) $cartItem->variant->selling_price;
+                }
+                if ((float) ($cartItem->variant->price ?? 0) > 0) {
+                    $mrp = (float) $cartItem->variant->price;
+                }
+            } elseif (!empty($cartItem->custom_selling_price) && (float) $cartItem->custom_selling_price > 0) {
+                $sellingPrice = (float) $cartItem->custom_selling_price;
+                if (!empty($cartItem->custom_price) && (float) $cartItem->custom_price > 0) {
+                    $mrp = (float) $cartItem->custom_price;
+                }
+            } elseif ($product && $product->relationLoaded('variants') && $product->variants->isNotEmpty()) {
+                $v = $product->variants->first();
+                if ($sellingPrice <= 0 && (float) ($v->selling_price ?? 0) > 0) {
+                    $sellingPrice = (float) $v->selling_price;
+                }
+                if ($mrp <= 0 && (float) ($v->price ?? 0) > 0) {
+                    $mrp = (float) $v->price;
+                }
+            }
+        }
+
+        if ($sellingPrice <= 0) {
+            $sellingPrice = $mrp;
+        }
+
+        return [$mrp, $sellingPrice];
     }
 
     private function normalizeIds($ids): array

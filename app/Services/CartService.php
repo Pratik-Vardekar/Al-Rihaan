@@ -7,10 +7,12 @@ use App\Models\Product;
 use App\Models\ProductVariant;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cookie;
 
 class CartService
 {
     public const SESSION_KEY = 'guest_cart';
+    public const COOKIE_KEY = 'al_rihan_guest_cart';
 
     public function getCartCount(): int
     {
@@ -23,15 +25,7 @@ class CartService
             return 0;
         }
 
-        $uniqueProductIds = [];
-        foreach (array_keys($guestCart) as $k) {
-            $pId = (int) explode('_', (string) $k)[0];
-            if ($pId > 0) {
-                $uniqueProductIds[$pId] = true;
-            }
-        }
-
-        return count($uniqueProductIds);
+        return count($guestCart);
     }
 
     public function getCartProductIds(): array
@@ -62,14 +56,24 @@ class CartService
     {
         if (Auth::check()) {
             $q = Cart::where('user_id', Auth::id())->where('product_id', $productId);
+            if ($variantId) {
+                $q->where('variant_id', $variantId);
+            }
             return $q->exists();
         }
 
         $guestCart = $this->getGuestCart();
-        foreach (array_keys($guestCart) as $k) {
-            $pId = (int) explode('_', (string) $k)[0];
-            if ($pId === $productId) {
-                return true;
+        $targetKey = $this->buildGuestKey($productId, $variantId, $size);
+        if (isset($guestCart[$targetKey])) {
+            return true;
+        }
+
+        if (!$variantId && !$size) {
+            foreach (array_keys($guestCart) as $k) {
+                $pId = (int) explode('_', (string) $k)[0];
+                if ($pId === $productId) {
+                    return true;
+                }
             }
         }
 
@@ -78,7 +82,50 @@ class CartService
 
     public function getGuestCart(): array
     {
-        return session(self::SESSION_KEY, []);
+        if (session()->has(self::SESSION_KEY)) {
+            $cart = session(self::SESSION_KEY, []);
+            return is_array($cart) ? $cart : [];
+        }
+
+        $cookieVal = request()->cookie(self::COOKIE_KEY) ?: request()->cookie(self::SESSION_KEY);
+        if ($cookieVal) {
+            $decoded = is_string($cookieVal) ? json_decode($cookieVal, true) : (array) $cookieVal;
+            if (is_array($decoded) && !empty($decoded)) {
+                session([self::SESSION_KEY => $decoded]);
+                return $decoded;
+            }
+        }
+
+        session([self::SESSION_KEY => []]);
+        return [];
+    }
+
+    public function saveGuestCart(array $cart): void
+    {
+        session([self::SESSION_KEY => $cart]);
+        session()->save();
+
+        try {
+            if (empty($cart)) {
+                Cookie::queue(cookie()->forget(self::COOKIE_KEY, '/'));
+            } else {
+                Cookie::queue(cookie()->make(self::COOKIE_KEY, json_encode($cart), 60 * 24 * 30, '/'));
+            }
+        } catch (\Throwable $e) {
+            // Ignore if cookie queue unavailable
+        }
+    }
+
+    public function clearGuestCart(): void
+    {
+        session([self::SESSION_KEY => []]);
+        session()->save();
+
+        try {
+            Cookie::queue(cookie()->forget(self::COOKIE_KEY, '/'));
+        } catch (\Throwable $e) {
+            // Ignore
+        }
     }
 
     public function buildGuestKey(int $productId, ?int $variantId = null, ?string $size = null): string
@@ -93,28 +140,106 @@ class CartService
         return $key;
     }
 
-    public function addItem(int $productId, int $qty = 1, ?int $variantId = null, ?string $size = null): int
+    protected function resolveFallbackVariant(Product $product, Collection $variants, ?string $size): ?ProductVariant
     {
-        $product = Product::findOrFail($productId);
-        $availableStock = (int) ($product->quantity ?? 0);
-        if ($variantId) {
-            $variant = ProductVariant::find($variantId);
-            if ($variant && isset($variant->quantity)) {
-                $availableStock = (int) $variant->quantity;
+        $activeVariants = $variants->filter(fn($v) => !isset($v->status) || (int) $v->status === 1)->values();
+        if ($activeVariants->isEmpty()) {
+            return null;
+        }
+
+        if ($size !== null && $size !== '') {
+            $matched = $activeVariants->first(function ($v) use ($size) {
+                return $v->variantAttributes->contains(function ($va) use ($size) {
+                    return strcasecmp((string) optional($va->attributeValue)->value, $size) === 0
+                        || strcasecmp((string) optional($va->attributeValue)->name, $size) === 0;
+                }) || strcasecmp((string) $v->sku, $size) === 0;
+            });
+
+            if ($matched) {
+                return $matched;
             }
         }
 
+        $baseProductPrice = max((float) ($product->selling_price ?? 0), (float) ($product->price ?? 0));
+        if ($baseProductPrice <= 0) {
+            return $activeVariants->first(fn($v) => (int) ($v->quantity ?? 0) > 0) ?: $activeVariants->first();
+        }
+
+        return null;
+    }
+
+    public function addItem(
+        int $productId,
+        int $qty = 1,
+        ?int $variantId = null,
+        ?string $size = null
+    ): ?int {
+        $product = Product::findOrFail($productId);
+
+        // If no variantId is provided, match explicit size or fall back only if product has no base price
+        $baseProductPrice = max((float) ($product->selling_price ?? 0), (float) ($product->price ?? 0));
+        if (!$variantId && ($size || $baseProductPrice <= 0)) {
+            $activeVariants = $product->variants()
+                ->where(function ($q) {
+                    $q->where('status', 1)->orWhereNull('status');
+                })
+                ->with(['variantAttributes.attributeValue'])
+                ->orderBy('price')
+                ->get();
+
+            $matchedVariant = $this->resolveFallbackVariant($product, $activeVariants, $size);
+            if ($matchedVariant) {
+                $variantId = $matchedVariant->id;
+                if (!$size) {
+                    $attr = $matchedVariant->variantAttributes->first();
+                    $size = $attr ? optional($attr->attributeValue)->value : ($matchedVariant->sku ?: null);
+                }
+            }
+        }
+
+        $availableStock = (int) ($product->quantity ?? 0);
+        if ($variantId) {
+            $variant = ProductVariant::find($variantId);
+            if ($variant && isset($variant->quantity) && (int) $variant->quantity > 0) {
+                $availableStock = (int) $variant->quantity;
+            } elseif ($product->variants()->exists()) {
+                $vSum = (int) $product->variants()->sum('quantity');
+                if ($vSum > 0) {
+                    $availableStock = $vSum;
+                }
+            }
+        } elseif ($product->variants()->exists()) {
+            $vSum = (int) $product->variants()->sum('quantity');
+            if ($vSum > 0) {
+                $availableStock = $vSum;
+            }
+        }
+
+        // Active catalog fallback: if stock is not strictly tracked (0 or null), allow adding active products
+        if ($availableStock <= 0 && ($product->status == 1 || $product->inStock())) {
+            $availableStock = 99;
+        }
+
         if ($availableStock <= 0) {
-            return $this->getCartCount();
+            return null;
         }
 
         $qty = max(1, min($availableStock, $qty));
 
         if (Auth::check()) {
-            // Find if item already exists for this product
-            $cartItem = Cart::where('user_id', Auth::id())
-                ->where('product_id', $productId)
-                ->first();
+            // Find if item already exists for this exact product + variant + size
+            $query = Cart::where('user_id', Auth::id())
+                ->where('product_id', $productId);
+
+            if ($variantId) {
+                $query->where('variant_id', $variantId);
+            } elseif ($size) {
+                $query->where('size', $size);
+            } else {
+                $query->whereNull('variant_id');
+            }
+
+            $cartItem = $query->first();
 
             if ($cartItem) {
                 $newQty = min($availableStock, (int) $cartItem->quantity + $qty);
@@ -123,12 +248,6 @@ class CartService
                     'variant_id' => $variantId ?: $cartItem->variant_id,
                     'size' => $size ?: $cartItem->size,
                 ]);
-
-                // Deduplicate any other accidental rows for this product
-                Cart::where('user_id', Auth::id())
-                    ->where('product_id', $productId)
-                    ->where('id', '!=', $cartItem->id)
-                    ->delete();
             } else {
                 Cart::create([
                     'user_id' => Auth::id(),
@@ -145,49 +264,41 @@ class CartService
         $guestCart = $this->getGuestCart();
         $targetKey = $this->buildGuestKey($productId, $variantId, $size);
 
-        // Check if any key for this product already exists in guest cart
-        $existingKey = null;
+        // Check if matching key already exists for this product & variant
+        $existingMatchKey = null;
         if (isset($guestCart[$targetKey])) {
-            $existingKey = $targetKey;
+            $existingMatchKey = $targetKey;
         } else {
             foreach (array_keys($guestCart) as $k) {
-                $pId = (int) explode('_', (string) $k)[0];
-                if ($pId === $productId) {
-                    $existingKey = $k;
-                    break;
+                $kParts = explode('_', (string) $k);
+                $kPId = (int) ($kParts[0] ?? 0);
+                $kVId = isset($kParts[1]) && is_numeric($kParts[1]) ? (int) $kParts[1] : null;
+
+                if ($kPId === $productId) {
+                    if ($variantId && $kVId === $variantId) {
+                        $existingMatchKey = $k;
+                        break;
+                    } elseif (!$variantId && !$kVId) {
+                        $existingMatchKey = $k;
+                        break;
+                    }
                 }
             }
         }
 
-        if ($existingKey !== null) {
-            $oldQty = is_array($guestCart[$existingKey]) ? ($guestCart[$existingKey]['quantity'] ?? 1) : (int) $guestCart[$existingKey];
+        if ($existingMatchKey !== null) {
+            $oldQty = is_array($guestCart[$existingMatchKey]) ? ($guestCart[$existingMatchKey]['quantity'] ?? 1) : (int) $guestCart[$existingMatchKey];
             $newQty = min($availableStock, $oldQty + $qty);
 
-            // If we have size or variant and old key didn't, upgrade key to targetKey
-            if ($existingKey !== $targetKey && ($variantId || $size)) {
-                unset($guestCart[$existingKey]);
-                $guestCart[$targetKey] = $newQty;
-            } else {
-                $guestCart[$existingKey] = $newQty;
+            if ($existingMatchKey !== $targetKey) {
+                unset($guestCart[$existingMatchKey]);
             }
+            $guestCart[$targetKey] = $newQty;
         } else {
             $guestCart[$targetKey] = $qty;
         }
 
-        // Clean up any other keys for the same product to prevent duplicates
-        $activeKey = $targetKey;
-        if (!isset($guestCart[$activeKey]) && isset($existingKey)) {
-            $activeKey = $existingKey;
-        }
-        foreach (array_keys($guestCart) as $k) {
-            $pId = (int) explode('_', (string) $k)[0];
-            if ($pId === $productId && $k !== $activeKey) {
-                unset($guestCart[$k]);
-            }
-        }
-
-        session([self::SESSION_KEY => $guestCart]);
-        session()->save();
+        $this->saveGuestCart($guestCart);
 
         return $this->getCartCount();
     }
@@ -197,6 +308,8 @@ class CartService
         if (Auth::check()) {
             $items = Cart::with([
                 'product.gstSetting',
+                'product.brand',
+                'product.variants.variantAttributes.attributeValue',
                 'variant.variantAttributes.attribute',
                 'variant.variantAttributes.attributeValue',
             ])
@@ -205,16 +318,33 @@ class CartService
                 ->latest()
                 ->get();
 
-            // Deduplicate if user has multiple rows for the same product_id
-            $grouped = $items->groupBy('product_id');
+            // Resolve variant relation when item has a size or product has no base price
+            foreach ($items as $item) {
+                if (!$item->variant && $item->product && $item->product->variants->isNotEmpty()) {
+                    $matched = $this->resolveFallbackVariant($item->product, $item->product->variants, $item->size);
+                    if ($matched) {
+                        $item->setRelation('variant', $matched);
+                        $item->variant_id = $matched->id;
+                        if (empty($item->size)) {
+                            $attr = $matched->variantAttributes ? $matched->variantAttributes->first() : null;
+                            $item->size = $attr ? optional($attr->attributeValue)->value : ($matched->sku ?: null);
+                        }
+                    }
+                }
+            }
+
+            // Deduplicate accidental identical rows (same product_id, same variant_id, same size)
+            $grouped = $items->groupBy(function ($item) {
+                return $item->product_id . '_' . ($item->variant_id ?? '') . '_' . ($item->size ?? '');
+            });
+
             if ($grouped->contains(fn($group) => $group->count() > 1)) {
                 $dedupedItems = collect();
-                foreach ($grouped as $productId => $group) {
+                foreach ($grouped as $groupKey => $group) {
                     if ($group->count() === 1) {
                         $dedupedItems->push($group->first());
                     } else {
-                        // Prefer item with size or variant
-                        $primary = $group->first(fn($item) => !empty($item->size) || !empty($item->variant_id)) ?: $group->first();
+                        $primary = $group->first();
                         $totalQty = min(10, $group->sum('quantity'));
                         $primary->update(['quantity' => $totalQty]);
 
@@ -238,8 +368,6 @@ class CartService
         }
 
         $parsedEntries = [];
-        $seenProductIds = [];
-        $hasDuplicates = false;
 
         foreach ($guestCart as $key => $val) {
             $parts = explode('_', (string) $key);
@@ -262,11 +390,6 @@ class CartService
             $qty = is_array($val) ? (int) ($val['quantity'] ?? 1) : (int) $val;
             $qty = max(1, min(10, $qty));
 
-            if (isset($seenProductIds[$pId])) {
-                $hasDuplicates = true;
-            }
-            $seenProductIds[$pId] = true;
-
             $parsedEntries[] = [
                 'key' => (string) $key,
                 'product_id' => $pId,
@@ -276,57 +399,74 @@ class CartService
             ];
         }
 
-        // Deduplicate guest cart items: merge same product_id into single item
-        if ($hasDuplicates) {
-            $byProduct = collect($parsedEntries)->groupBy('product_id');
-            $dedupedParsed = [];
-            $cleanedSessionCart = [];
-
-            foreach ($byProduct as $pId => $group) {
-                // Prefer the item with size or variant
-                $primary = $group->first(fn($e) => !empty($e['size']) || !empty($e['variant_id'])) ?: $group->first();
-                $totalQty = min(10, $group->sum('quantity'));
-                $primary['quantity'] = $totalQty;
-
-                $dedupedParsed[] = $primary;
-                $cleanedSessionCart[$primary['key']] = $totalQty;
+        // Deduplicate only if exact identical guest cart key exists multiple times
+        $uniqueEntries = [];
+        foreach ($parsedEntries as $entry) {
+            $k = $entry['key'];
+            if (isset($uniqueEntries[$k])) {
+                $uniqueEntries[$k]['quantity'] = min(10, $uniqueEntries[$k]['quantity'] + $entry['quantity']);
+            } else {
+                $uniqueEntries[$k] = $entry;
             }
-
-            $parsedEntries = $dedupedParsed;
-            session([self::SESSION_KEY => $cleanedSessionCart]);
-            session()->save();
         }
+        $parsedEntries = array_values($uniqueEntries);
 
-        $productIds = array_unique(array_column($parsedEntries, 'product_id'));
-        $variantIds = array_filter(array_unique(array_column($parsedEntries, 'variant_id')));
+        $productIds = array_values(array_unique(array_column($parsedEntries, 'product_id')));
+        $variantIds = array_values(array_filter(array_unique(array_column($parsedEntries, 'variant_id'))));
 
-        $products = Product::with('gstSetting')
+        $products = Product::with(['gstSetting', 'brand', 'variants.variantAttributes.attributeValue'])
             ->whereIn('id', $productIds)
-            ->get()
-            ->keyBy('id');
+            ->get();
 
         $variants = !empty($variantIds)
             ? ProductVariant::with(['variantAttributes.attribute', 'variantAttributes.attributeValue'])
-                ->whereIn('id', $variantIds)
-                ->get()
-                ->keyBy('id')
+            ->whereIn('id', $variantIds)
+            ->get()
             : collect();
 
         return collect($parsedEntries)->map(function ($entry) use ($products, $variants) {
-            $product = $products->get($entry['product_id']);
+            $productId = (int) $entry['product_id'];
+            $product = $products->firstWhere('id', $productId)
+                ?: $products->firstWhere('id', (string) $productId);
+
+            if (!$product) {
+                $product = Product::with(['gstSetting', 'brand', 'variants.variantAttributes.attributeValue'])->find($productId);
+            }
+
             if (!$product) {
                 return null;
             }
 
-            $variant = !empty($entry['variant_id']) ? $variants->get($entry['variant_id']) : null;
+            $variantId = !empty($entry['variant_id']) ? (int) $entry['variant_id'] : null;
+            $variant = null;
+
+            if ($variantId) {
+                $variant = $variants->firstWhere('id', $variantId)
+                    ?: $variants->firstWhere('id', (string) $variantId);
+
+                if (!$variant) {
+                    $variant = ProductVariant::with(['variantAttributes.attribute', 'variantAttributes.attributeValue'])->find($variantId);
+                }
+            }
+
+            // Resolve variant relation when guest entry has a size or product has no base price
+            if (!$variant && $product->relationLoaded('variants') && $product->variants->isNotEmpty()) {
+                $variant = $this->resolveFallbackVariant($product, $product->variants, $entry['size'] ?? null);
+            }
+
+            $resolvedSize = $entry['size'] ?? null;
+            if (empty($resolvedSize) && $variant) {
+                $attr = $variant->variantAttributes ? $variant->variantAttributes->first() : null;
+                $resolvedSize = $attr ? optional($attr->attributeValue)->value : ($variant->sku ?: null);
+            }
 
             return (object) [
                 'id' => 'guest_' . $entry['key'],
                 'cart_key' => $entry['key'],
-                'product_id' => $entry['product_id'],
-                'variant_id' => $entry['variant_id'],
+                'product_id' => $productId,
+                'variant_id' => $variant ? $variant->id : $variantId,
                 'variant' => $variant,
-                'size' => $entry['size'],
+                'size' => $resolvedSize,
                 'quantity' => (int) $entry['quantity'],
                 'product' => $product,
                 'is_guest' => true,
@@ -362,7 +502,15 @@ class CartService
             $qty = is_array($qty) ? (int) ($qty['quantity'] ?? 1) : (int) $qty;
             $qty = max(1, min(10, $qty));
 
-            $cartItem = Cart::where('user_id', $userId)->where('product_id', $pId)->first();
+            $cartQuery = Cart::where('user_id', $userId)->where('product_id', $pId);
+            if ($vId) {
+                $cartQuery->where('variant_id', $vId);
+            } elseif ($size) {
+                $cartQuery->where('size', $size);
+            } else {
+                $cartQuery->whereNull('variant_id');
+            }
+            $cartItem = $cartQuery->first();
 
             if ($cartItem) {
                 $newQty = min(10, $cartItem->quantity + $qty);
@@ -382,7 +530,7 @@ class CartService
             }
         }
 
-        session()->forget(self::SESSION_KEY);
+        $this->clearGuestCart();
     }
 
     public function updateGuestItem(int $productId, int $qty, ?string $cartKey = null, ?int $variantId = null, ?string $size = null): void
@@ -402,70 +550,67 @@ class CartService
                 $availableStock = (int) $variant->quantity;
             }
         }
-        $maxStock = $availableStock > 0 ? $availableStock : 1;
+        $maxStock = $availableStock > 0 ? $availableStock : 10;
         $qty = min($maxStock, max(1, $qty));
 
         $cleanKey = $cartKey ? (str_starts_with($cartKey, 'guest_') ? substr($cartKey, 6) : $cartKey) : null;
 
-        // If specific key exists, update that key
         if ($cleanKey && isset($guestCart[$cleanKey])) {
             $guestCart[$cleanKey] = $qty;
-            // Remove any other duplicate key for the same product
-            foreach (array_keys($guestCart) as $k) {
-                $pId = (int) explode('_', (string) $k)[0];
-                if ($pId === $productId && $k !== $cleanKey) {
-                    unset($guestCart[$k]);
-                }
-            }
         } else {
-            // Find existing key for this productId
-            $foundKey = null;
-            foreach (array_keys($guestCart) as $k) {
-                $pId = (int) explode('_', (string) $k)[0];
-                if ($pId === $productId) {
-                    $foundKey = $k;
-                    break;
-                }
-            }
-
-            if ($foundKey !== null) {
-                $guestCart[$foundKey] = $qty;
-                // Remove any other duplicate key for the same product
-                foreach (array_keys($guestCart) as $k) {
-                    $pId = (int) explode('_', (string) $k)[0];
-                    if ($pId === $productId && $k !== $foundKey) {
-                        unset($guestCart[$k]);
-                    }
-                }
-            } else {
-                $newKey = $this->buildGuestKey($productId, $variantId, $size);
-                $guestCart[$newKey] = $qty;
-            }
+            $targetKey = $this->buildGuestKey($productId, $variantId, $size);
+            $guestCart[$targetKey] = $qty;
         }
 
-        session([self::SESSION_KEY => $guestCart]);
-        session()->save();
+        $this->saveGuestCart($guestCart);
     }
 
     public function removeGuestItem(int $productId, ?string $cartKey = null): void
     {
         $guestCart = $this->getGuestCart();
 
+        $cleanKey = null;
         if ($cartKey) {
             $cleanKey = str_starts_with($cartKey, 'guest_') ? substr($cartKey, 6) : $cartKey;
-            unset($guestCart[$cleanKey]);
+            $cleanKey = trim((string) $cleanKey);
         }
 
-        // Also remove any entries for this product
-        unset($guestCart[$productId]);
-        foreach (array_keys($guestCart) as $k) {
-            $pId = (int) explode('_', (string) $k)[0];
-            if ($pId === $productId) {
-                unset($guestCart[$k]);
+        if ($cleanKey) {
+            unset(
+                $guestCart[$cleanKey],
+                $guestCart[urldecode($cleanKey)],
+                $guestCart[rawurldecode($cleanKey)],
+                $guestCart[str_replace('+', ' ', $cleanKey)],
+                $guestCart[str_replace(' ', '+', $cleanKey)]
+            );
+        }
+
+        // Determine target variant from cleanKey if present
+        $targetVId = null;
+        if ($cleanKey) {
+            $parts = explode('_', $cleanKey);
+            if (isset($parts[1]) && is_numeric($parts[1])) {
+                $targetVId = (int) $parts[1];
             }
         }
 
-        session([self::SESSION_KEY => $guestCart]);
-        session()->save();
+        // Remove any duplicate or ghost keys matching this product and variant
+        foreach (array_keys($guestCart) as $k) {
+            $kParts = explode('_', (string) $k);
+            $kPId = (int) ($kParts[0] ?? 0);
+            $kVId = isset($kParts[1]) && is_numeric($kParts[1]) ? (int) $kParts[1] : null;
+
+            if ($kPId === $productId) {
+                if ($targetVId) {
+                    if ($kVId === $targetVId || $kVId === null) {
+                        unset($guestCart[$k]);
+                    }
+                } else {
+                    unset($guestCart[$k]);
+                }
+            }
+        }
+
+        $this->saveGuestCart($guestCart);
     }
 }

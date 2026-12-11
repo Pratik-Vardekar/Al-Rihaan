@@ -501,8 +501,7 @@
                 <div class="occasion-grid">
 
                     <!-- Evening Rituals -->
-                    <a href="{{ asset('frontend/assets/images/evening-rituals.jpg') }}"
-                        class="occasion-card occasion-card-tall">
+                    <a href="{{ route('product.listing') }}" class="occasion-card occasion-card-tall">
 
                         <img src="{{ asset('frontend/assets/images/evening-rituals.jpg') }}" alt="Evening Rituals">
 
@@ -513,7 +512,7 @@
                     </a>
 
                     <!-- Everyday Elegance -->
-                    <a href="{{ asset('frontend/assets/images/everyday-elegance.jpg') }}" class="occasion-card">
+                    <a href="{{ route('product.listing', ['gender' => 'men']) }}" class="occasion-card">
                         <img src="{{ asset('frontend/assets/images/everyday-elegance.jpg') }}" alt="Everyday Elegance">
 
                         <div class="occasion-overlay">
@@ -523,7 +522,7 @@
                     </a>
 
                     <!-- Thoughtful Gifting -->
-                    <a href="{{ asset('frontend/assets/images/thoughtful-gifting.jpg') }}" class="occasion-card">
+                    <a href="{{ route('gifting') }}" class="occasion-card">
                         <img src="{{ asset('frontend/assets/images/thoughtful-gifting.jpg') }}" alt="Thoughtful Gifting">
 
                         <div class="occasion-overlay">
@@ -533,7 +532,7 @@
                     </a>
 
                     <!-- Wedding & Celebrations -->
-                    <a href="{{ asset('frontend/assets/images/wedding-celebrations.jpg') }}"
+                    <a href="{{ route('product.listing', ['gender' => 'women']) }}"
                         class="occasion-card occasion-card-wide">
                         <img src="{{ asset('frontend/assets/images/wedding-celebrations.jpg') }}"
                             alt="Wedding and Celebrations">

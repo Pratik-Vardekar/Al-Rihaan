@@ -2,122 +2,86 @@
     @php
         $offerCoupon = $offer['coupon'];
         $isApplied = !empty($couponCode) && strtoupper($couponCode) === strtoupper($offerCoupon->code);
+        $cardStateClass = $isApplied ? 'is-applied' : ($offer['can_apply'] ? '' : 'is-disabled');
     @endphp
 
-    <div class="border rounded-3 p-3 mb-3 {{ $offer['can_apply'] ? '' : 'opacity-75' }}">
-        <div class="d-flex flex-wrap align-items-start justify-content-between gap-2 mb-2">
-            <div>
-                <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
-                    <strong class="fs-5">{{ $offerCoupon->code }}</strong>
-                    @if($offerCoupon->type === 'percent')
-                        <span class="badge text-bg-orange">
-                            {{ rtrim(rtrim(number_format($offerCoupon->value, 2), '0'), '.') }}% OFF
-                        </span>
-                    @else
-                        <span class="badge text-bg-orange">
-                            ₹{{ number_format($offerCoupon->value, 2) }} OFF
-                        </span>
-                    @endif
-                    @if($isApplied)
-                        <span class="badge text-bg-orange">Applied</span>
-                    @endif
-                </div>
-                <small class="text-secondary d-block">
-                    {{ $offer['applicability']['label'] ?? 'Valid on selected items' }}
-                </small>
+    <div class="coupon-offer-card border rounded-3 p-3 mb-3 bg-white {{ $cardStateClass }}">
+        <div class="coupon-offer-row-top d-flex flex-wrap align-items-center justify-content-between gap-2 mb-1">
+            <div class="coupon-offer-head d-flex flex-wrap align-items-center gap-2">
+                <strong class="coupon-code-text fs-5 text-dark">{{ $offerCoupon->code }}</strong>
+                @if ($offerCoupon->type === 'percent')
+                    <span class="badge bg-warning text-dark coupon-discount-badge text-bg-orange">
+                        {{ rtrim(rtrim(number_format($offerCoupon->value, 2), '0'), '.') }}% OFF
+                    </span>
+                @else
+                    <span class="badge bg-warning text-dark coupon-discount-badge text-bg-orange">
+                        ₹{{ number_format($offerCoupon->value, 2) }} OFF
+                    </span>
+                @endif
+                @if ($isApplied)
+                    <span class="badge bg-success text-white coupon-applied-badge">Applied</span>
+                @endif
             </div>
 
-            <div class="text-end">
-                @if($offer['can_apply'])
-                    <div class="txtorange fw-semibold mb-1">
+            <div class="coupon-offer-status text-sm-end">
+                @if ($offer['can_apply'])
+                    <span class="coupon-save-text txtorange fw-bold">
                         You save ₹{{ number_format($offer['discount'], 2) }}
-                    </div>
+                    </span>
                 @elseif(!empty($offer['message']))
-                    <div class="text-danger small mb-1">{{ $offer['message'] }}</div>
-                @endif
-
-                @if($isApplied)
-                    <button type="button" class="btn btn-sm btn-purple rounded-pill px-3" disabled>Applied</button>
-                @elseif($offer['can_apply'])
-                    <button type="button"
-                            class="btn btn-sm btn-purple rounded-pill px-3 coupon-apply-btn"
-                            data-code="{{ $offerCoupon->code }}">
-                        Apply
-                    </button>
-                @else
-                    <button type="button" class="btn btn-sm btn-outline-purple rounded-pill px-3" disabled>Not applicable</button>
+                    <span class="coupon-ineligible-text text-danger small">{{ $offer['message'] }}</span>
                 @endif
             </div>
         </div>
 
-        <div class="d-flex flex-wrap gap-3 small mb-3">
-            <div>
-                <span class="text-secondary">Min. order:</span>
-                @if($offer['minimum_amount'])
+        <div class="coupon-offer-row-mid d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+            <div class="coupon-offer-desc text-secondary small">
+                {{ $offer['applicability']['label'] ?? 'Valid on selected items' }}
+            </div>
+
+            <div class="coupon-offer-btn-wrap">
+                @if ($isApplied)
+                    <button type="button"
+                        class="btn btn-sm btn-success text-white rounded-pill coupon-apply-btn applied-red bg-success"
+                        data-code="{{ $offerCoupon->code }}" disabled>✓ Applied</button>
+                @elseif($offer['can_apply'])
+                    <button type="button"
+                        class="btn btn-sm btn-primary btn-purple text-white rounded-pill coupon-apply-btn"
+                        data-code="{{ $offerCoupon->code }}">
+                        Apply
+                    </button>
+                @else
+                    <button type="button"
+                        class="btn btn-sm btn-outline-secondary btn-outline-purple rounded-pill coupon-disabled-btn"
+                        disabled>Not applicable</button>
+                @endif
+            </div>
+        </div>
+
+        <div class="coupon-offer-meta d-flex flex-wrap gap-3 small">
+            <div class="coupon-meta-item">
+                <span class="coupon-meta-label text-secondary">Min. order:</span>
+                @if ($offer['minimum_amount'])
                     <strong>₹{{ number_format($offer['minimum_amount'], 2) }}</strong>
-                    @if($offer['meets_minimum'])
-                        <span class="txtgreen">(met)</span>
+                    @if ($offer['meets_minimum'])
+                        <span class="coupon-met-text txtgreen text-success fw-semibold">(met)</span>
                     @else
-                        <span class="text-danger">(need ₹{{ number_format(max(0, $offer['minimum_amount'] - ($offer['eligible_subtotal'] ?? 0)), 2) }} more)</span>
+                        <span class="coupon-need-text text-danger fw-semibold">(need
+                            ₹{{ number_format(max(0, $offer['minimum_amount'] - ($offer['eligible_subtotal'] ?? 0)), 2) }}
+                            more)</span>
                     @endif
                 @else
                     <strong>None</strong>
                 @endif
             </div>
-            <div>
-                <span class="text-secondary">Max. discount:</span>
-                @if(!empty($offer['maximum_discount']))
-                    <strong>₹{{ number_format($offer['maximum_discount'], 2) }}</strong>
-                @else
-                    <strong>No cap</strong>
-                @endif
-            </div>
-            <div>
-                <span class="text-secondary">Eligible price:</span>
+            <div class="coupon-meta-item">
+                <span class="coupon-meta-label text-secondary">Eligible on selling price:</span>0987ytrfe6ugsz
                 <strong>₹{{ number_format($offer['eligible_subtotal'], 2) }}</strong>
             </div>
         </div>
-
-        {{-- <div class="table-responsive">
-            <table class="table table-sm align-middle mb-0">
-                <thead>
-                    <tr class="text-secondary small">
-                        <th>Product</th>
-                        <th class="text-end">MRP</th>
-                        <th class="text-end">Selling</th>
-                        <th class="text-end">Product save</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach($offer['eligible_items'] as $item)
-                        <tr>
-                            <td>
-                                <strong>{{ $item['name'] }}</strong>
-                                <small class="d-block text-secondary">Qty {{ $item['quantity'] }}</small>
-                            </td>
-                            <td class="text-end">
-                                @if($item['price'] > $item['selling_price'])
-                                    <del class="text-secondary">₹{{ number_format($item['line_mrp'], 2) }}</del>
-                                @else
-                                    ₹{{ number_format($item['line_mrp'], 2) }}
-                                @endif
-                            </td>
-                            <td class="text-end fw-semibold">₹{{ number_format($item['line_selling'], 2) }}</td>
-                            <td class="text-end txtgreen">
-                                @if($item['product_save'] > 0)
-                                    ₹{{ number_format($item['product_save'], 2) }}
-                                @else
-                                    —
-                                @endif
-                            </td>
-                        </tr>
-                    @endforeach
-                </tbody>
-            </table>
-        </div> --}}
     </div>
 @empty
-    <div class="text-center py-4 text-secondary">
+    <div class="coupon-empty-state text-center py-4 text-secondary">
         {{ $emptyMessage ?? 'No coupons available for this order.' }}
     </div>
 @endforelse

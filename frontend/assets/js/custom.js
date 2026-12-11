@@ -1106,52 +1106,55 @@ document.addEventListener("DOMContentLoaded", function () {
     }
   };
 
-  mlOptions.forEach(function (button) {
+  // Prevent double event binding if page provides its own variant controller (e.g. product_details)
+  if (!document.querySelector(".product-details-page")) {
+    mlOptions.forEach(function (button) {
 
-    button.addEventListener("click", function () {
+      button.addEventListener("click", function () {
 
-      const selectedSize = this.dataset.ml;
+        const selectedSize = this.dataset.ml;
 
-      mlOptions.forEach(function (item) {
-        item.classList.remove("active");
+        mlOptions.forEach(function (item) {
+          item.classList.remove("active");
+        });
+
+        this.classList.add("active");
+
+        if (selectedML) {
+          selectedML.value = selectedSize;
+        }
+
+        if (selectedSizeLabel) {
+          selectedSizeLabel.textContent = selectedSize;
+        }
+
+        const dynamicPrice = this.dataset.price;
+        const dynamicOldPrice = this.dataset.oldPrice;
+        const dynamicDiscount = this.dataset.discount;
+        const selectedPrice = productPrices[selectedSize];
+
+        if (dynamicPrice && currentPrice) {
+          currentPrice.textContent = dynamicPrice;
+        } else if (selectedPrice && currentPrice) {
+          currentPrice.textContent = selectedPrice.price;
+        }
+
+        if (dynamicOldPrice && oldPrice) {
+          oldPrice.textContent = dynamicOldPrice;
+        } else if (selectedPrice && oldPrice) {
+          oldPrice.textContent = selectedPrice.oldPrice;
+        }
+
+        if (dynamicDiscount && discountLabel) {
+          discountLabel.textContent = dynamicDiscount;
+        } else if (selectedPrice && discountLabel) {
+          discountLabel.textContent = selectedPrice.discount;
+        }
+
       });
 
-      this.classList.add("active");
-
-      if (selectedML) {
-        selectedML.value = selectedSize;
-      }
-
-      if (selectedSizeLabel) {
-        selectedSizeLabel.textContent = selectedSize;
-      }
-
-      const dynamicPrice = this.dataset.price;
-      const dynamicOldPrice = this.dataset.oldPrice;
-      const dynamicDiscount = this.dataset.discount;
-      const selectedPrice = productPrices[selectedSize];
-
-      if (dynamicPrice && currentPrice) {
-        currentPrice.textContent = dynamicPrice;
-      } else if (selectedPrice && currentPrice) {
-        currentPrice.textContent = selectedPrice.price;
-      }
-
-      if (dynamicOldPrice && oldPrice) {
-        oldPrice.textContent = dynamicOldPrice;
-      } else if (selectedPrice && oldPrice) {
-        oldPrice.textContent = selectedPrice.oldPrice;
-      }
-
-      if (dynamicDiscount && discountLabel) {
-        discountLabel.textContent = dynamicDiscount;
-      } else if (selectedPrice && discountLabel) {
-        discountLabel.textContent = selectedPrice.discount;
-      }
-
     });
-
-  });
+  }
 
 
   /* =====================================

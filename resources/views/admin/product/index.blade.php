@@ -7,7 +7,7 @@
         <div class="d-flex flex-column flex-sm-row align-items-sm-center justify-content-between mb-4 gap-3">
             <div>
                 <h4 class="mb-1">Products</h4>
-                <p class="text-muted mb-0">Manage all products</p>
+                <p class="text-muted mb-0">Manage all products <span>(Product Iamge Size: 800*800)</span></p>
             </div>
 
             <div class="d-flex gap-2">
@@ -292,10 +292,10 @@
                                             $effectivePrice = $selling > 0 ? $selling : $mrp;
                                             $hasDiscount = $mrp > 0 && $selling > 0 && $mrp > $selling;
                                         @endphp
-                                        <span class="fw-semibold">â‚¹{{ number_format($effectivePrice, 2) }}</span>
+                                        <span class="fw-semibold">{{ number_format($effectivePrice, 2) }}</span>
                                         @if ($hasDiscount)
                                             <small class="text-muted text-decoration-line-through d-block">
-                                                â‚¹{{ number_format($mrp, 2) }}
+                                                {{ number_format($mrp, 2) }}
                                             </small>
                                             @php
                                                 $percent = round((($mrp - $selling) / $mrp) * 100);
@@ -581,4 +581,3 @@
     </div>
 
 @endsection
-

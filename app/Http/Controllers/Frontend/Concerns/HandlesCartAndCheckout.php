@@ -179,6 +179,14 @@ trait HandlesCartAndCheckout
                 if (!empty($cartItem->custom_price) && (float) $cartItem->custom_price > 0) {
                     $originalPrice = (float) $cartItem->custom_price;
                 }
+            } elseif ($cartItem->product && $cartItem->product->relationLoaded('variants') && $cartItem->product->variants->isNotEmpty()) {
+                $v = $cartItem->product->variants->first();
+                if ($sellingPrice <= 0 && (float) ($v->selling_price ?? 0) > 0) {
+                    $sellingPrice = (float) $v->selling_price;
+                }
+                if ($originalPrice <= 0 && (float) ($v->price ?? 0) > 0) {
+                    $originalPrice = (float) $v->price;
+                }
             }
 
             $cartItem->resolved_selling_price = $sellingPrice;

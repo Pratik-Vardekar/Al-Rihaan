@@ -371,11 +371,6 @@ class CmsController extends Controller
      */
     public function helpCenter()
     {
-        $helpCategories = HelpCategory::where('status', 1)
-            ->with(['activeFaqs'])
-            ->orderBy('sort_order')
-            ->orderBy('id')
-            ->get();
         $helpCategories = collect();
         try {
             $helpCategories = HelpCategory::where('status', 1)
@@ -387,7 +382,6 @@ class CmsController extends Controller
             Log::warning('HelpCategory query failed: ' . $e->getMessage());
         }
 
-        return view('frontend.pages.faqs', compact('helpCategories'));
         $totalFaqs = $helpCategories->sum(function ($cat) {
             return $cat->activeFaqs ? $cat->activeFaqs->count() : 0;
         });

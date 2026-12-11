@@ -23,7 +23,7 @@
 
         // Main image
         $mainImg = $product->thumbnail
-            ? asset('backend/assets/images/product/' . $product->thumbnail)
+            ? $product->resolveImageUrl($product->thumbnail)
             : asset('frontend/assets/images/products/1.jpg');
 
         // Gallery Images List
@@ -34,7 +34,7 @@
         if (!empty($rawGallery)) {
             foreach ($rawGallery as $gImg) {
                 if ($gImg) {
-                    $url = asset('backend/assets/images/product/' . $gImg);
+                    $url = $product->resolveImageUrl($gImg, $mainImg);
                     if (!in_array($url, $galleryImages, true)) {
                         $galleryImages[] = $url;
                     }
@@ -48,7 +48,7 @@
         if (!empty($rawGalleryOrder)) {
             foreach ($rawGalleryOrder as $gImg) {
                 if ($gImg) {
-                    $url = asset('backend/assets/images/product/' . $gImg);
+                    $url = $product->resolveImageUrl($gImg, $mainImg);
                     if (!in_array($url, $galleryImages, true)) {
                         $galleryImages[] = $url;
                     }
@@ -103,14 +103,23 @@
                     $vDiscountStr = $pct . '% OFF';
                 }
 
-                $vImg = $v->image ? asset('backend/assets/images/product/' . $v->image) : null;
+                $vImg = null;
+                if (!empty($v->image)) {
+                    $resolvedVImg = $product->resolveImageUrl($v->image, '');
+                    if ($resolvedVImg !== '') {
+                        $vImg = $resolvedVImg;
+                        if (!in_array($vImg, $galleryImages, true)) {
+                            $galleryImages[] = $vImg;
+                        }
+                    }
+                }
 
                 $sizes[] = [
                     'id' => $v->id,
                     'ml' => $sizeName,
                     'price' => (int) round($vSelling),
                     'old_price' => (int) round($vMrp),
-                    'discount' => $vDiscountStr ?: ($discount > 0 ? $discount . '% OFF' : ''),
+                    'discount' => $vDiscountStr,
                     'stock' => (int) ($v->quantity ?? 0),
                     'sku' => $v->sku,
                     'image' => $vImg,
@@ -129,6 +138,7 @@
             $initialDiscount = $sizes[0]['discount'];
             $initialVariantId = $sizes[0]['id'] ?? null;
             $initialStock = isset($sizes[0]['stock']) ? (int) $sizes[0]['stock'] : $actualProductStock;
+            $initialDisplayImg = !empty($sizes[0]['image']) ? $sizes[0]['image'] : $mainImg;
         } else {
             $initialSize = null;
             $initialPrice = (int) round($sellingPrice > 0 ? $sellingPrice : $mrp);
@@ -136,6 +146,7 @@
             $initialDiscount = ($mrp > $sellingPrice && $discount > 0) ? ($discount . '% OFF') : '';
             $initialVariantId = null;
             $initialStock = $actualProductStock;
+            $initialDisplayImg = $mainImg;
         }
 
         $inStock = $initialStock > 0 || $actualProductStock > 0;
@@ -182,7 +193,10 @@
                                 <i data-lucide="heart"></i>
                             </button>
 
-                            <img id="mainProductImage" src="{{ $mainImg }}" alt="{{ $product->name }}">
+                            <img id="mainProductImage" src="{{ $initialDisplayImg }}"
+                                data-default-image="{{ $mainImg }}"
+                                onerror="if(this.src !== this.dataset.defaultImage){this.src = this.dataset.defaultImage;}else{this.onerror=null;this.src='{{ asset(\App\Models\Product::FALLBACK_IMAGE) }}';}"
+                                alt="{{ $product->name }}">
                         </div>
 
                         @if (count($galleryImages) > 1)
@@ -194,7 +208,7 @@
                                     <div class="swiper-wrapper product-thumbnails">
                                         @foreach ($galleryImages as $index => $imgUrl)
                                             <div class="swiper-slide">
-                                                <button class="thumbnail {{ $index === 0 ? 'active' : '' }}" type="button"
+                                                <button class="thumbnail {{ $imgUrl === $initialDisplayImg ? 'active' : '' }}" type="button"
                                                     data-image="{{ $imgUrl }}"
                                                     aria-label="View image {{ $index + 1 }}">
                                                     <img src="{{ $imgUrl }}"
@@ -246,18 +260,14 @@
                             @endfor
                         </div>
                         <span>{{ $ratingFormatted }}</span>
-                        <a href="#product-reviews">({{ $totalReviewsCount }}
+                        <a href="#product-reviews" class="js-open-reviews-tab">({{ $totalReviewsCount }}
                             {{ \Illuminate\Support\Str::plural('Review', $totalReviewsCount) }})</a>
                     </div>
 
                     <div class="product-detail-price">
                         <span class="current-price">₹{{ number_format($initialPrice) }}</span>
-                        @if ($initialOldPrice > $initialPrice)
-                            <span class="old-price">₹{{ number_format($initialOldPrice) }}</span>
-                        @endif
-                        @if (!empty($initialDiscount))
-                            <span class="discount-label">{{ $initialDiscount }}</span>
-                        @endif
+                        <span class="old-price" style="{{ $initialOldPrice > $initialPrice ? '' : 'display:none;' }}">₹{{ number_format($initialOldPrice) }}</span>
+                        <span class="discount-label" style="{{ !empty($initialDiscount) ? '' : 'display:none;' }}">{{ $initialDiscount }}</span>
                     </div>
 
                     <p class="product-short-description">
@@ -284,11 +294,16 @@
 
                             <div class="product-ml-options">
                                 @foreach ($sizes as $size)
-                                    <button type="button" class="ml-option {{ $size['active'] ? 'active' : '' }}"
-                                        data-ml="{{ $size['ml'] }}" data-price="₹{{ number_format($size['price']) }}"
+                                    <button type="button"
+                                        class="ml-option {{ $size['active'] ? 'active' : '' }}"
+                                        data-ml="{{ $size['ml'] }}"
+                                        data-price="₹{{ number_format($size['price']) }}"
                                         data-old-price="₹{{ number_format($size['old_price']) }}"
-                                        data-discount="{{ $size['discount'] }}" data-variant-id="{{ $size['id'] ?? '' }}"
-                                        data-stock="{{ $size['stock'] }}" data-sku="{{ $size['sku'] ?? '' }}"
+                                        data-has-discount="{{ $size['old_price'] > $size['price'] ? '1' : '0' }}"
+                                        data-discount="{{ $size['discount'] }}"
+                                        data-variant-id="{{ $size['id'] ?? '' }}"
+                                        data-stock="{{ $size['stock'] }}"
+                                        data-sku="{{ $size['sku'] ?? '' }}"
                                         data-image="{{ $size['image'] ?? '' }}">
                                         <span>{{ $size['ml'] }}</span>
                                         <small>₹{{ number_format($size['price']) }}</small>
@@ -512,105 +527,110 @@
                 </div>
 
                 <div class="description-content" id="reviews">
-                    <h3>Customer Reviews</h3>
-
-                    @if (!empty($reviews) && $reviews->isNotEmpty())
-                        <div class="reviews-list mb-4">
-                            @foreach ($reviews as $rev)
-                                @php
-                                    $revImg = $rev->review_image_url;
-                                    $revFallback = $rev->image
-                                        ? asset('backend/assets/images/review/' . basename($rev->image))
-                                        : '';
-                                @endphp
-                                <div class="review-item p-3 mb-3 border rounded-3 bg-light">
-                                    <div class="d-flex justify-content-between align-items-center mb-2">
-                                        <div class="reviewer-meta">
-                                            <strong
-                                                class="text-dark">{{ optional($rev->user)->name ?? 'Customer' }}</strong>
-                                            <div class="review-stars">
-                                                @for ($s = 1; $s <= 5; $s++)
-                                                    {{ $s <= (int) $rev->rating ? '★' : '☆' }}
-                                                @endfor
-                                            </div>
-                                        </div>
-                                        <small
-                                            class="text-muted">{{ $rev->created_at ? $rev->created_at->format('M d, Y') : '' }}</small>
-                                    </div>
-                                    <p class="review-text mb-2 text-secondary">{{ $rev->review }}</p>
-                                    @if ($revImg)
-                                        <div class="review-photo-wrapper mt-2">
-                                            <a href="{{ $revImg }}" target="_blank" title="View customer photo">
-                                                <img src="{{ $revImg }}" alt="Customer review photo"
-                                                    class="review-photo-thumb"
-                                                    onerror="if(this.src!=='{{ $revFallback }}'&&'{{ $revFallback }}'){this.src='{{ $revFallback }}';}">
-                                            </a>
-                                        </div>
-                                    @endif
-                                </div>
-                            @endforeach
+                    <div class="reviews-section-wrap">
+                        <div class="reviews-section-header">
+                            <h3 class="mb-0">Customer Reviews</h3>
+                            <span class="reviews-count-pill">{{ $totalReviewsCount }} {{ \Illuminate\Support\Str::plural('Review', $totalReviewsCount) }}</span>
                         </div>
-                    @else
-                        <p class="text-muted mb-4">Customer reviews will appear here.</p>
-                    @endif
 
-                    @auth
-                        @if (!($userHasReviewed ?? false))
-                            <div class="write-review-form p-4 border rounded-3 bg-white mt-4">
-                                <h4 class="mb-3">Write a Review</h4>
-                                <form action="{{ route('review.store', $product->id) }}" method="POST"
-                                    enctype="multipart/form-data">
-                                    @csrf
-                                    <div class="mb-3">
-                                        <label class="form-label fw-semibold">Your Rating</label>
-                                        <select name="rating" class="form-select form-select-rating" required>
-                                            <option value="5">★★★★★ (5 Stars - Excellent)</option>
-                                            <option value="4">★★★★☆ (4 Stars - Good)</option>
-                                            <option value="3">★★★☆☆ (3 Stars - Average)</option>
-                                            <option value="2">★★☆☆☆ (2 Stars - Fair)</option>
-                                            <option value="1">★☆☆☆☆ (1 Star - Poor)</option>
-                                        </select>
-                                    </div>
-                                    <div class="mb-3">
-                                        <label class="form-label fw-semibold">Review Title (Optional)</label>
-                                        <input type="text" name="title" class="form-control"
-                                            placeholder="Summarize your review">
-                                    </div>
-                                    <div class="mb-3">
-                                        <label class="form-label fw-semibold">Your Feedback <span
-                                                class="text-danger">*</span></label>
-                                        <textarea name="comment" class="form-control" rows="4"
-                                            placeholder="How did this fragrance smell and perform for you?" required></textarea>
-                                    </div>
-                                    <div class="mb-3">
-                                        <label class="form-label fw-semibold">Upload Photo (Optional)</label>
-                                        <input type="file" name="image" id="reviewImageInput" class="form-control"
-                                            accept="image/jpeg,image/png,image/jpg,image/webp">
-                                        <small class="text-muted d-block mt-1">Upload a photo of your perfume or bottle (Max:
-                                            5MB)</small>
-                                        <div id="reviewImagePreview" class="mt-2" style="display: none;">
-                                            <img id="reviewPreviewImg" src="" alt="Preview"
-                                                style="width: 80px; height: 80px; object-fit: cover; border-radius: 6px; border: 1px solid #ddd;">
+                        @if (!empty($reviews) && $reviews->isNotEmpty())
+                            <div class="reviews-list">
+                                @foreach ($reviews as $rev)
+                                    @php
+                                        $revImg = $rev->review_image_url;
+                                        $revFallback = $rev->image
+                                            ? asset('backend/assets/images/review/' . basename($rev->image))
+                                            : '';
+                                    @endphp
+                                    <div class="review-item">
+                                        <div class="review-item-header">
+                                            <div class="reviewer-meta">
+                                                <strong class="reviewer-name">{{ optional($rev->user)->name ?? 'Customer' }}</strong>
+                                                <div class="review-stars">
+                                                    @for ($s = 1; $s <= 5; $s++)
+                                                        {{ $s <= (int) $rev->rating ? '★' : '☆' }}
+                                                    @endfor
+                                                </div>
+                                            </div>
+                                            <small class="review-date">{{ $rev->created_at ? $rev->created_at->format('M d, Y') : '' }}</small>
                                         </div>
+                                        @if (!empty($rev->title))
+                                            <div class="review-item-title">{{ $rev->title }}</div>
+                                        @endif
+                                        <p class="review-text mb-0">{{ $rev->review }}</p>
+                                        @if ($revImg)
+                                            <div class="review-photo-wrapper mt-2">
+                                                <a href="{{ $revImg }}" target="_blank" title="View customer photo">
+                                                    <img src="{{ $revImg }}" alt="Customer review photo"
+                                                        class="review-photo-thumb"
+                                                        onerror="if(this.src!=='{{ $revFallback }}'&&'{{ $revFallback }}'){this.src='{{ $revFallback }}';}">
+                                                </a>
+                                            </div>
+                                        @endif
                                     </div>
-                                    <button type="submit" class="apply-filters btn-submit-review">
-                                        Submit Review
-                                    </button>
-                                </form>
+                                @endforeach
                             </div>
                         @else
-                            <div class="alert alert-success mt-3">
-                                Thank you! You have already reviewed this fragrance.
+                            <div class="reviews-empty-box">
+                                <p class="mb-0">No reviews yet. Be the first to share your experience with this fragrance.</p>
                             </div>
                         @endif
-                    @else
-                        <div class="review-login-prompt p-3 border rounded-3 bg-light text-center mt-3">
-                            <p class="mb-2 text-muted">Please sign in to write a review for this product.</p>
-                            <a href="{{ route('login') }}" class="apply-filters btn-login-review">
-                                Log In to Review
-                            </a>
-                        </div>
-                    @endauth
+
+                        @auth
+                            @if (!($userHasReviewed ?? false))
+                                <div class="write-review-form">
+                                    <h4>Write a Review</h4>
+                                    <form action="{{ route('review.store', $product->id) }}" method="POST"
+                                        enctype="multipart/form-data">
+                                        @csrf
+                                        <div class="row g-3">
+                                            <div class="col-12">
+                                                <div class="review-rating-row">
+                                                    <label class="form-label mb-0">Your Rating <span class="text-danger">*</span></label>
+                                                    <select name="rating" class="form-select form-select-rating" required>
+                                                        <option value="5">★★★★★ (5 Stars - Excellent)</option>
+                                                        <option value="4">★★★★☆ (4 Stars - Good)</option>
+                                                        <option value="3">★★★☆☆ (3 Stars - Average)</option>
+                                                        <option value="2">★★☆☆☆ (2 Stars - Fair)</option>
+                                                        <option value="1">★☆☆☆☆ (1 Star - Poor)</option>
+                                                    </select>
+                                                </div>
+                                            </div>
+                                            <div class="col-12">
+                                                <label class="form-label">Review Title <span class="text-muted fw-normal">(Optional)</span></label>
+                                                <input type="text" name="title" class="form-control"
+                                                    placeholder="Summarize your review">
+                                            </div>
+                                            <div class="col-12">
+                                                <label class="form-label">Your Feedback <span class="text-danger">*</span></label>
+                                                <textarea name="comment" class="form-control" rows="4"
+                                                    placeholder="How did this fragrance smell and perform for you?" required></textarea>
+                                            </div>
+                                            <div class="col-12">
+                                                <label class="form-label">Upload Photo <span class="text-muted fw-normal">(Optional)</span></label>
+                                                <input type="file" name="image" id="reviewImageInput" class="form-control"
+                                                    accept="image/jpeg,image/png,image/jpg,image/webp">
+                                                <small class="text-muted d-block mt-1">Upload a photo of your perfume or bottle (Max: 5MB)</small>
+                                                <div id="reviewImagePreview" class="mt-2" style="display: none;">
+                                                    <img id="reviewPreviewImg" src="" alt="Preview"
+                                                        style="width: 80px; height: 80px; object-fit: cover; border-radius: 8px; border: 1px solid #dfd5c8;">
+                                                </div>
+                                            </div>
+                                            <div class="col-12">
+                                                <button type="submit" class="btn-submit-review">
+                                                    Submit Review
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </form>
+                                </div>
+                            @else
+                                <div class="alert alert-success mt-3 mb-0">
+                                    Thank you! You have already reviewed this fragrance.
+                                </div>
+                            @endif
+                        @endauth
+                    </div>
                 </div>
 
             </section>
@@ -680,109 +700,6 @@
     </section>
 @endsection
 
-@push('styles')
-    <style>
-        .specification-body {
-            margin-top: 1.25rem;
-        }
-
-        .specification-title {
-            font-family: "Playfair Display", serif;
-            font-size: 19px;
-            font-weight: 600;
-            color: #34271e;
-            margin-bottom: 16px;
-            letter-spacing: 0.3px;
-        }
-
-        /* Clean Simple Numbered List */
-        .specification-simple-list {
-            display: flex;
-            flex-direction: column;
-            margin-top: 10px;
-            background: #ffffff;
-            border: 1px solid #ebdccf;
-            border-radius: 8px;
-            overflow: hidden;
-            max-width: 680px;
-        }
-
-        .spec-simple-row {
-            display: flex;
-            align-items: baseline;
-            gap: 12px;
-            padding: 11px 16px;
-            border-bottom: 1px solid #f3ece4;
-            font-size: 14.5px;
-            line-height: 1.5;
-        }
-
-        .spec-simple-row:nth-child(even) {
-            background: #faf7f2;
-        }
-
-        .spec-simple-row:last-child {
-            border-bottom: none;
-        }
-
-        .spec-simple-num {
-            font-weight: 700;
-            color: #a47b45;
-            min-width: 22px;
-            font-size: 14px;
-        }
-
-        .spec-simple-content {
-            color: #4a3e36;
-            flex-grow: 1;
-        }
-
-        .spec-simple-content .spec-key {
-            color: #241913;
-            font-weight: 600;
-        }
-
-        .spec-simple-content .spec-val {
-            color: #554a42;
-        }
-
-        /* Review Photo Attachments */
-        .review-photo-wrapper {
-            display: flex;
-            gap: 10px;
-            flex-wrap: wrap;
-        }
-
-        .review-photo-thumb {
-            width: 80px;
-            height: 80px;
-            object-fit: cover;
-            border-radius: 6px;
-            border: 1px solid #dfd5c8;
-            cursor: pointer;
-            transition: transform 0.2s ease, box-shadow 0.2s ease;
-        }
-
-        .review-photo-thumb:hover {
-            transform: scale(1.05);
-            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.12);
-        }
-
-        @media (max-width: 576px) {
-            .spec-simple-row {
-                padding: 9px 12px;
-                gap: 8px;
-                font-size: 13.5px;
-            }
-
-            .review-photo-thumb {
-                width: 65px;
-                height: 65px;
-            }
-        }
-    </style>
-@endpush
-
 @push('scripts')
     <script>
         document.addEventListener('DOMContentLoaded', function() {
@@ -791,7 +708,7 @@
             }
 
             // ===== SIZE OPTION DYNAMIC OVERRIDE =====
-            const mlButtons = document.querySelectorAll('.product-ml-options .ml-option');
+            const qtyInput = document.getElementById('productQuantity');
             const currentPriceEl = document.querySelector('.product-detail-price .current-price');
             const oldPriceEl = document.querySelector('.product-detail-price .old-price');
             const discountLabelEl = document.querySelector('.product-detail-price .discount-label');
@@ -801,68 +718,97 @@
             const mainProductImg = document.getElementById('mainProductImage');
             var updateQtyButtons = function() {};
 
+            // Strip any conflicting duplicate click listeners from external scripts (e.g. custom.js)
+            const mlButtons = Array.from(document.querySelectorAll('.product-ml-options .ml-option')).map(function(btn) {
+                if (btn && btn.parentNode) {
+                    const freshBtn = btn.cloneNode(true);
+                    btn.parentNode.replaceChild(freshBtn, btn);
+                    return freshBtn;
+                }
+                return btn;
+            });
+
+            function applyPriceAndImageState(state) {
+                if (state.price && currentPriceEl) currentPriceEl.textContent = state.price;
+                if (oldPriceEl) {
+                    if (state.hasDiscount && state.oldPrice) {
+                        oldPriceEl.textContent = state.oldPrice;
+                        oldPriceEl.style.display = '';
+                    } else {
+                        oldPriceEl.style.display = 'none';
+                    }
+                }
+                if (discountLabelEl) {
+                    if (state.discount) {
+                        discountLabelEl.textContent = state.discount;
+                        discountLabelEl.style.display = '';
+                    } else {
+                        discountLabelEl.style.display = 'none';
+                    }
+                }
+                if (selectedSizeLabel) selectedSizeLabel.textContent = state.ml || '';
+                if (selectedMLInput) selectedMLInput.value = state.ml || '';
+                if (selectedVariantIdInput) selectedVariantIdInput.value = state.variantId || '';
+
+                const defaultImg = mainProductImg ? mainProductImg.getAttribute('data-default-image') : '';
+                const targetImg = state.image || defaultImg;
+                if (targetImg && mainProductImg) {
+                    mainProductImg.style.opacity = '1';
+                    mainProductImg.src = targetImg;
+                    if (typeof window.setActiveThumbByUrl === 'function') {
+                        window.setActiveThumbByUrl(targetImg);
+                    }
+                }
+
+                const addCartBtn = document.querySelector('.js-detail-add-cart');
+                const buyNowBtn = document.querySelector('.js-detail-buy-now');
+                const availableStock = (!isNaN(state.stock) && state.stock >= 0) ? state.stock : 0;
+
+                if (availableStock <= 0) {
+                    if (addCartBtn) {
+                        addCartBtn.disabled = true;
+                        addCartBtn.textContent = 'Out of Stock';
+                    }
+                    if (buyNowBtn) buyNowBtn.disabled = true;
+                    if (qtyInput) {
+                        qtyInput.setAttribute('max', 1);
+                        qtyInput.setAttribute('data-stock', 0);
+                        qtyInput.value = 1;
+                    }
+                } else {
+                    if (addCartBtn) {
+                        addCartBtn.disabled = false;
+                        addCartBtn.textContent = 'Add To Cart';
+                    }
+                    if (buyNowBtn) buyNowBtn.disabled = false;
+                    if (qtyInput) {
+                        qtyInput.setAttribute('max', availableStock);
+                        qtyInput.setAttribute('data-stock', availableStock);
+                        if (parseInt(qtyInput.value, 10) > availableStock) {
+                            qtyInput.value = availableStock;
+                        }
+                    }
+                }
+                if (typeof updateQtyButtons === 'function') {
+                    updateQtyButtons();
+                }
+            }
+
             mlButtons.forEach(function(btn) {
-                btn.addEventListener('click', function(e) {
+                btn.addEventListener('click', function() {
                     mlButtons.forEach(b => b.classList.remove('active'));
                     this.classList.add('active');
 
-                    const price = this.getAttribute('data-price');
-                    const oldPrice = this.getAttribute('data-old-price');
-                    const discount = this.getAttribute('data-discount');
-                    const ml = this.getAttribute('data-ml');
-                    const variantId = this.getAttribute('data-variant-id');
-                    const stock = parseInt(this.getAttribute('data-stock'), 10);
-                    const image = this.getAttribute('data-image');
-
-                    if (price && currentPriceEl) currentPriceEl.textContent = price;
-                    if (oldPrice && oldPriceEl) oldPriceEl.textContent = oldPrice;
-                    if (discount && discountLabelEl) discountLabelEl.textContent = discount;
-                    if (ml && selectedSizeLabel) selectedSizeLabel.textContent = ml;
-                    if (ml && selectedMLInput) selectedMLInput.value = ml;
-                    if (selectedVariantIdInput) selectedVariantIdInput.value = variantId || '';
-
-                    // If variant has its own image, update the main image & sync thumbnail
-                    if (image && mainProductImg) {
-                        mainProductImg.src = image;
-                        if (typeof window.setActiveThumbByUrl === 'function') {
-                            window.setActiveThumbByUrl(image);
-                        }
-                    }
-
-                    // Stock check
-                    const addCartBtn = document.querySelector('.js-detail-add-cart');
-                    const buyNowBtn = document.querySelector('.js-detail-buy-now');
-                    const availableStock = (!isNaN(stock) && stock >= 0) ? stock : 0;
-
-                    if (availableStock <= 0) {
-                        if (addCartBtn) {
-                            addCartBtn.disabled = true;
-                            addCartBtn.textContent = 'Out of Stock';
-                        }
-                        if (buyNowBtn) buyNowBtn.disabled = true;
-                        if (qtyInput) {
-                            qtyInput.setAttribute('max', 1);
-                            qtyInput.setAttribute('data-stock', 0);
-                            qtyInput.value = 1;
-                        }
-                    } else {
-                        if (addCartBtn) {
-                            addCartBtn.disabled = false;
-                            addCartBtn.textContent = 'Add To Cart';
-                        }
-                        if (buyNowBtn) buyNowBtn.disabled = false;
-                        if (qtyInput) {
-                            // Exact backend stock quantity (e.g. 6), no extra!
-                            qtyInput.setAttribute('max', availableStock);
-                            qtyInput.setAttribute('data-stock', availableStock);
-                            if (parseInt(qtyInput.value, 10) > availableStock) {
-                                qtyInput.value = availableStock;
-                            }
-                        }
-                    }
-                    if (typeof updateQtyButtons === 'function') {
-                        updateQtyButtons();
-                    }
+                    applyPriceAndImageState({
+                        price: this.getAttribute('data-price'),
+                        oldPrice: this.getAttribute('data-old-price'),
+                        hasDiscount: this.getAttribute('data-has-discount') === '1',
+                        discount: this.getAttribute('data-discount'),
+                        ml: this.getAttribute('data-ml'),
+                        variantId: this.getAttribute('data-variant-id'),
+                        stock: parseInt(this.getAttribute('data-stock'), 10),
+                        image: this.getAttribute('data-image')
+                    });
                 });
             });
 
@@ -958,24 +904,41 @@
             const descTabs = document.querySelectorAll('.description-tab');
             const descContents = document.querySelectorAll('.description-content');
 
+            function activateDescriptionTab(target) {
+                descTabs.forEach(item => {
+                    item.classList.toggle('active', item.dataset.tab === target);
+                });
+                descContents.forEach(content => {
+                    content.classList.toggle('active', content.id === target);
+                });
+            }
+
             descTabs.forEach(function(tab) {
                 tab.addEventListener('click', function() {
-                    const target = this.dataset.tab;
+                    activateDescriptionTab(this.dataset.tab);
+                });
+            });
 
-                    descTabs.forEach(item => item.classList.remove('active'));
-                    descContents.forEach(content => content.classList.remove('active'));
-
-                    this.classList.add('active');
-
-                    const targetContent = document.getElementById(target);
-                    if (targetContent) {
-                        targetContent.classList.add('active');
+            // Open Reviews tab & scroll smoothly when clicking the rating review link
+            document.querySelectorAll('.js-open-reviews-tab, .product-detail-rating a[href="#product-reviews"]').forEach(function(link) {
+                link.addEventListener('click', function(e) {
+                    e.preventDefault();
+                    activateDescriptionTab('reviews');
+                    const reviewSection = document.getElementById('product-reviews') || document.getElementById('reviews');
+                    if (reviewSection) {
+                        reviewSection.scrollIntoView({
+                            behavior: 'smooth',
+                            block: 'start'
+                        });
                     }
                 });
             });
 
+            if (window.location.hash === '#reviews' || window.location.hash === '#product-reviews') {
+                activateDescriptionTab('reviews');
+            }
+
             // ===== QUANTITY PLUS / MINUS =====
-            const qtyInput = document.getElementById('productQuantity');
             let qtyMinus = document.getElementById('quantityMinus');
             let qtyPlus = document.getElementById('quantityPlus');
 
@@ -1118,6 +1081,7 @@
 
                     fetch(addUrl, {
                             method: 'POST',
+                            credentials: 'same-origin',
                             headers: {
                                 'Content-Type': 'application/json',
                                 'X-CSRF-TOKEN': csrfToken,

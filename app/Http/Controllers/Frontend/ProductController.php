@@ -110,7 +110,12 @@ class ProductController extends Controller
                     ->where('status', 1)
                     ->where('id', '!=', $product->id)
                     ->where('brand_id', $product->brand_id)
-                    ->with(['brand', 'category'])
+                    ->with([
+                        'brand',
+                        'category',
+                        'variants' => fn($q) => $q->where('status', 1)->orderBy('price'),
+                        'variants.variantAttributes.attributeValue',
+                    ])
                     ->latest()
                     ->take(12)
                     ->get();
@@ -121,7 +126,12 @@ class ProductController extends Controller
                     ->where('status', 1)
                     ->where('id', '!=', $product->id)
                     ->where('category_id', $product->category_id)
-                    ->with(['brand', 'category'])
+                    ->with([
+                        'brand',
+                        'category',
+                        'variants' => fn($q) => $q->where('status', 1)->orderBy('price'),
+                        'variants.variantAttributes.attributeValue',
+                    ])
                     ->latest()
                     ->take(12)
                     ->get();
@@ -131,7 +141,12 @@ class ProductController extends Controller
                 $related_products = Product::query()
                     ->where('status', 1)
                     ->where('id', '!=', $product->id)
-                    ->with(['brand', 'category'])
+                    ->with([
+                        'brand',
+                        'category',
+                        'variants' => fn($q) => $q->where('status', 1)->orderBy('price'),
+                        'variants.variantAttributes.attributeValue',
+                    ])
                     ->latest()
                     ->take(12)
                     ->get();
@@ -341,6 +356,12 @@ class ProductController extends Controller
             }
 
             $products = $baseQuery
+                ->with([
+                    'brand',
+                    'category',
+                    'variants' => fn($q) => $q->where('status', 1)->orderBy('price'),
+                    'variants.variantAttributes.attributeValue',
+                ])
                 ->withCount(['reviews as reviews_count' => fn($q) => $q->where('status', 1)])
                 ->latest()
                 ->paginate(12)

@@ -10,7 +10,13 @@ class PrivacyPolicyController extends Controller
 {
     public function index()
     {
-        $privacy = PrivacyPolicy::firstOrCreate([]);
+        $privacy = PrivacyPolicy::first();
+
+        if (!$privacy) {
+            $privacy = new PrivacyPolicy();
+            $privacy->title = '';
+            $privacy->content = '';
+        }
 
         return view('admin.privacy-policy.index', compact('privacy'));
     }
@@ -18,12 +24,19 @@ class PrivacyPolicyController extends Controller
     public function update(Request $request)
     {
         $request->validate([
-            'title' => 'nullable|string',
-            'content' => 'nullable|string',
+            'title' => 'nullable|string|max:255',
+            'content' => 'required|string',
         ]);
 
-        $privacy = PrivacyPolicy::firstOrCreate([]);
-        $privacy->update(['title' => $request->title, 'content' => $request->content]);
+        $privacy = PrivacyPolicy::first();
+
+        if (!$privacy) {
+            $privacy = new PrivacyPolicy();
+        }
+
+        $privacy->title = $request->input('title') ?: 'Privacy Policy';
+        $privacy->content = $request->content;
+        $privacy->save();
 
         return back()->with('success', 'Privacy Policy updated successfully.');
     }

@@ -268,10 +268,9 @@
                                     </a>
                                 </li> --}}
                                 <!-- Gallery List Removed -->
-                                {{-- 
+
                                 <li>
-                                    <a data-bs-toggle="collapse" href="#helpCenterSettingsMenu"
-                                        class="side-nav-link">
+                                    <a data-bs-toggle="collapse" href="#helpCenterSettingsMenu" class="side-nav-link">
                                         <i class="ti ti-help me-2"></i>Help Center Settings
                                         <span class="menu-arrow"></span>
                                     </a>
@@ -292,7 +291,7 @@
                                             </li>
                                         </ul>
                                     </div>
-                                </li> --}}
+                                </li>
 
                                 {{-- @if (isset($hasPermission) && $hasPermission('about-us'))
                                     <li>
@@ -321,11 +320,11 @@
                                         <i class="ti ti-certificate me-2"></i>Compliance
                                     </a>
                                 </li>
-                                <li>
+                                {{-- <li>
                                     <a href="{{ route('warranty-guarantee.edit', 1) }}" class="side-nav-link">
                                         <i class="ti ti-article me-2"></i>Warranties & Guarantees
                                     </a>
-                                </li>
+                                </li> --}}
                                 <li>
                                     <a href="{{ route('privacy-policy.index') }}" class="side-nav-link">
                                         <i class="ti ti-article me-2"></i>Privacy Policy
@@ -427,18 +426,18 @@
                                     <i class="ti ti-phone-call me-2"></i>Contact Details
                                 </a>
                             </li> --}}
-                                <li>
+                                {{-- <li>
                                     <a href="{{ route('admin.footer-contact-settings.edit') }}"
                                         class="side-nav-link">
                                         <i class="ti ti-layout-bottombar me-2"></i>Footer Contact
                                     </a>
-                                </li>
-                                <li>
+                                </li> --}}
+                                {{-- <li>
                                     <a href="{{ route('admin.header-top-bar-settings.edit') }}"
                                         class="side-nav-link">
                                         <i class="ti ti-layout-navbar me-2"></i>Header Top Bar
                                     </a>
-                                </li>
+                                </li> --}}
                                 {{-- <li>
                                     <a href="{{ route('admin.header-menu-settings.edit') }}" class="side-nav-link">
                                         <i class="ti ti-layout-grid me-2"></i>Header Menu Images

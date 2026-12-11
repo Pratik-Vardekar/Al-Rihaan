@@ -35,6 +35,7 @@
 
                             @forelse($cartItems as $cartItem)
                                 @php
+
                                     $product = $cartItem->product;
                                     if (!$product) {
                                         continue;
@@ -53,6 +54,18 @@
                                         }
                                         if ((float) ($cartItem->variant->price ?? 0) > 0) {
                                             $mrp = (float) $cartItem->variant->price;
+                                        }
+                                    } elseif (
+                                        $sellingPrice <= 0 &&
+                                        $product->variants &&
+                                        $product->variants->isNotEmpty()
+                                    ) {
+                                        $v = $product->variants->first();
+                                        if ((float) ($v->selling_price ?? 0) > 0) {
+                                            $sellingPrice = (float) $v->selling_price;
+                                        }
+                                        if ((float) ($v->price ?? 0) > 0) {
+                                            $mrp = (float) $v->price;
                                         }
                                     }
 
@@ -84,27 +97,51 @@
                                             : ($cartItem->variant->sku ?:
                                             null);
                                     }
+                                    if (
+                                        !$sizeLabel &&
+                                        !empty($cartItem->variant_id) &&
+                                        $product->variants &&
+                                        $product->variants->isNotEmpty()
+                                    ) {
+                                        $v = $product->variants->first();
+                                        $attr = $v->variantAttributes ? $v->variantAttributes->first() : null;
+                                        $sizeLabel = $attr ? optional($attr->attributeValue)->value : ($v->sku ?: null);
+                                    }
 
+                                    $defaultProductImage = $product->getProductImageUrl($product->thumbnail);
                                     $image = null;
                                     if (!empty($cartItem->variant) && !empty($cartItem->variant->image)) {
-                                        $image = asset('backend/assets/images/product/' . $cartItem->variant->image);
+                                        $resolvedVariantImage = $product->resolveImageUrl(
+                                            $cartItem->variant->image,
+                                            '',
+                                        );
+                                        if ($resolvedVariantImage !== '') {
+                                            $image = $resolvedVariantImage;
+                                        }
                                     }
                                     if (!$image) {
-                                        $image = $product->getProductImageUrl($product->thumbnail);
+                                        $image = $defaultProductImage;
                                     }
 
                                     $itemStock = (int) ($product->quantity ?? 0);
-                                    if (!empty($cartItem->variant_id) && $cartItem->variant && isset($cartItem->variant->quantity)) {
+                                    if (
+                                        !empty($cartItem->variant_id) &&
+                                        $cartItem->variant &&
+                                        isset($cartItem->variant->quantity)
+                                    ) {
                                         $itemStock = (int) $cartItem->variant->quantity;
                                     }
                                     $maxQty = $itemStock > 0 ? $itemStock : 1;
                                     $qtyValue = min(max(1, (int) $cartItem->quantity), $maxQty);
                                 @endphp
 
-                                <li class="bagItem rounded-3 p-sm-3 p-2 w-100 d-flex flex-nowrap gap-3 gap-lg-4" style="list-style: none;">
+                                <li class="bagItem rounded-3 p-sm-3 p-2 w-100 d-flex flex-nowrap gap-3 gap-lg-4"
+                                    style="list-style: none;">
                                     <div class="col-auto">
                                         <a href="{{ route('product.details', ['slug' => $product->slug]) }}">
-                                            <img src="{{ $image }}" class="bgiImg" alt="{{ $product->name }}">
+                                            <img src="{{ $image }}" class="bgiImg"
+                                                onerror="this.onerror=null;this.src='{{ $defaultProductImage }}';"
+                                                alt="{{ $product->name }}">
                                         </a>
                                     </div>
                                     <div class="col d-flex flex-column gap-4 minw-0">
@@ -127,7 +164,8 @@
                                             <div class="col-auto">
                                                 @if (!empty($cartItem->is_guest))
                                                     <form action="{{ route('cart.guest.remove', $cartItem->product_id) }}"
-                                                        method="POST">
+                                                        method="POST"
+                                                        onsubmit="var b=this.querySelector('button'); if(b){b.disabled=true;} return true;">
                                                         @csrf
                                                         @method('DELETE')
                                                         <input type="hidden" name="cart_key"
@@ -135,8 +173,8 @@
                                                         <button type="submit" class="btn-close" title="Remove"></button>
                                                     </form>
                                                 @else
-                                                    <form action="{{ route('cart.remove', $cartItem->id) }}"
-                                                        method="POST">
+                                                    <form action="{{ route('cart.remove', $cartItem->id) }}" method="POST"
+                                                        onsubmit="var b=this.querySelector('button'); if(b){b.disabled=true;} return true;">
                                                         @csrf
                                                         @method('DELETE')
                                                         <button type="submit" class="btn-close" title="Remove"></button>
@@ -221,7 +259,7 @@
                         </ul>
 
                         <div class="text-center">
-                            <small class="d-block mb-3">Want to check some more Watches and other products?</small>
+                            <small class="d-block mb-3">Want to discover more luxury fragrances and products?</small>
                             <a href="{{ route('product.listing') }}" class="ctaBtn dark">Continue Shopping</a>
                         </div>
 
@@ -300,7 +338,7 @@
                                                     class="form-control promoInput fw-medium"
                                                     placeholder="Enter Promo Code" value="{{ old('coupon_code') }}"
                                                     required>
-                                                <button type="submit" class="ctaBtn nlBtn promoApplyBtn">Apply</button>
+                                                <button type="submit" class="ctaBtn cpa promoApplyBtn">Apply</button>
                                             </form>
 
                                             {{-- Messages --}}
@@ -467,7 +505,8 @@
                         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                     </div>
                     <div class="modal-body" id="couponModalBody">
-                        <p class="text-secondary small mb-3">Coupons are calculated on selling price.</p>
+                        <p class="text-secondary small mb-3">Coupons are calculated on selling price. Minimum order and
+                            maximum discount rules are checked against your order.</p>
                         <div id="couponList">
                             @include('frontend.partials.available-coupons-list', [
                                 'availableCoupons' => $availableCoupons ?? collect(),
@@ -476,9 +515,9 @@
                                 'emptyMessage' => 'No coupons available for this order.',
                                 'btnClasses' => [
                                     'apply' =>
-                                        'coupon-apply-btn btn btn-sm rounded-pill me-2 bg-primary text-white',
+                                        'coupon-apply-btn btn btn-sm btn-primary btn-purple rounded-pill text-white',
                                     'applied' =>
-                                        'coupon-apply-btn btn btn-sm rounded-pill me-2 bg-danger text-white',
+                                        'coupon-apply-btn btn btn-sm btn-success rounded-pill text-white',
                                 ],
                             ])
                         </div>
@@ -671,13 +710,13 @@
                                     var btnCode = btn.getAttribute('data-code');
                                     if (data.coupon_code && btnCode && btnCode === data
                                         .coupon_code) {
-                                        btn.classList.remove('bg-primary');
-                                        btn.classList.add('bg-danger');
-                                        btn.textContent = 'Applied';
+                                        btn.classList.remove('btn-primary', 'btn-purple', 'bg-primary', 'bg-danger');
+                                        btn.classList.add('btn-success', 'bg-success', 'applied-red');
+                                        btn.textContent = '✓ Applied';
                                         btn.disabled = true;
                                     } else {
-                                        btn.classList.remove('bg-danger');
-                                        btn.classList.add('bg-primary');
+                                        btn.classList.remove('btn-success', 'bg-success', 'bg-danger', 'applied-red');
+                                        btn.classList.add('btn-primary', 'btn-purple');
                                         btn.textContent = 'Apply';
                                         btn.disabled = false;
                                     }
@@ -723,8 +762,8 @@
 
                                 // Reset coupon buttons
                                 document.querySelectorAll('.coupon-apply-btn').forEach(function(btn) {
-                                    btn.classList.remove('bg-danger');
-                                    btn.classList.add('bg-primary');
+                                    btn.classList.remove('btn-success', 'bg-success', 'bg-danger', 'applied-red');
+                                    btn.classList.add('btn-primary', 'btn-purple');
                                     btn.textContent = 'Apply';
                                     btn.disabled = false;
                                 });

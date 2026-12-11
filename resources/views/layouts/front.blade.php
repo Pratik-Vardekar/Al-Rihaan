@@ -23,13 +23,9 @@
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swiper@11/swiper-bundle.min.css">
 
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swiper@12/swiper-bundle.min.css" />
-
-    <link rel="stylesheet"
-        href="{{ asset('frontend/assets/css/al-rihan.css') }}?v={{ @filemtime(public_path('frontend/assets/css/al-rihan.css')) ?: 28 }}">
-    <link rel="stylesheet"
-        href="{{ asset('frontend/assets/css/update-al.css') }}?v={{ @filemtime(public_path('frontend/assets/css/update-al.css')) ?: time() }}">
-    <link rel="stylesheet" href="{{ asset('frontend/assets/css/search-suggest.css') }}?v=5">
-
+    <link rel="stylesheet" href="{{ asset('frontend/assets/css/al-rihan.css') }}">
+    <link rel="stylesheet" href="{{ asset('frontend/assets/css/update-al.css') }}">
+    <link rel="stylesheet" href="{{ asset('frontend/assets/css/search-suggest.css') }}?v=1.0">
     <!-- Facebook Pixel Code -->
     <script>
         ! function(f, b, e, v, n, t, s) {
@@ -64,22 +60,22 @@
         /* Globally remove unwanted list bullet dots across all frontend pages */
         ul.addressList,
         .addressList,
-        ul.addressList > li,
-        .addressList > li,
+        ul.addressList>li,
+        .addressList>li,
         ul.ordersList,
         .ordersList,
-        ul.ordersList > li,
-        .ordersList > li,
+        ul.ordersList>li,
+        .ordersList>li,
         ul.bagListWrap,
         .bagListWrap,
-        ul.bagListWrap > li,
-        .bagListWrap > li,
+        ul.bagListWrap>li,
+        .bagListWrap>li,
         li.bagItem,
         .bagItem,
         ul.myAccLinks,
         .myAccLinks,
-        ul.myAccLinks > li,
-        .myAccLinks > li,
+        ul.myAccLinks>li,
+        .myAccLinks>li,
         .my-account-sidebar ul,
         .my-account-sidebar li,
         .profile-page ul.addressList,
@@ -91,16 +87,16 @@
             margin-left: 0 !important;
         }
 
-        ul.addressList > li::marker,
-        .addressList > li::marker,
-        ul.ordersList > li::marker,
-        .ordersList > li::marker,
-        ul.bagListWrap > li::marker,
-        .bagListWrap > li::marker,
+        ul.addressList>li::marker,
+        .addressList>li::marker,
+        ul.ordersList>li::marker,
+        .ordersList>li::marker,
+        ul.bagListWrap>li::marker,
+        .bagListWrap>li::marker,
         li.bagItem::marker,
         .bagItem::marker,
-        ul.myAccLinks > li::marker,
-        .myAccLinks > li::marker,
+        ul.myAccLinks>li::marker,
+        .myAccLinks>li::marker,
         .my-account-sidebar li::marker,
         .addressList::marker {
             display: none !important;
@@ -110,6 +106,7 @@
         #toastContainer {
             z-index: 999999 !important;
         }
+
         .tws-toast,
         .tws-toast.show {
             background-color: #198754 !important;
@@ -121,6 +118,7 @@
             min-width: 280px;
             border: none !important;
         }
+
         .tws-toast .toast-inner {
             display: flex !important;
             align-items: center !important;
@@ -135,6 +133,7 @@
             border-radius: 0 !important;
             width: 100% !important;
         }
+
         .tws-toast .tws-toast-body {
             color: #ffffff !important;
             font-size: 14px !important;
@@ -144,11 +143,13 @@
             background: transparent !important;
             background-color: transparent !important;
         }
+
         .tws-toast .tws-toast-body a {
             color: #ffd180 !important;
             text-decoration: underline !important;
             font-weight: 600 !important;
         }
+
         .tws-toast .tws-toast-close {
             background: rgba(255, 255, 255, 0.25) !important;
             border: none !important;
@@ -167,18 +168,22 @@
             transition: opacity 0.2s, background 0.2s !important;
             flex-shrink: 0 !important;
         }
+
         .tws-toast .tws-toast-close:hover {
             opacity: 1 !important;
             background: rgba(255, 255, 255, 0.4) !important;
         }
+
         .tws-toast.tws-toast-warning {
             background-color: #198754 !important;
             background: #198754 !important;
         }
+
         .tws-toast.tws-toast-success {
             background-color: #198754 !important;
             background: #198754 !important;
         }
+
         .tws-toast.tws-toast-error {
             background-color: #dc3545 !important;
             background: #dc3545 !important;
@@ -262,7 +267,7 @@
     <script src="https://cdn.jsdelivr.net/npm/swiper@12/swiper-bundle.min.js"></script>
     <script src="https://unpkg.com/lucide@latest"></script>
     <script
-        src="{{ asset('frontend/assets/js/custom.js') }}?v={{ @filemtime(public_path('frontend/assets/js/custom.js')) ?: 9 }}">
+        src="{{ asset('frontend/assets/js/custom.js') }}?v={{ @filemtime(public_path('frontend/assets/js/custom.js')) ?: (@filemtime(base_path('frontend/assets/js/custom.js')) ?: '2026120701') }}">
     </script>
     <script src="{{ asset('frontend/assets/js/search-suggest.js') }}?v=5"></script>
     <script src="{{ asset('frontend/assets/js/range-slider.js') }}"></script>
@@ -306,6 +311,9 @@
             if (count === undefined || count === null) return;
             var num = parseInt(count, 10);
             if (isNaN(num)) num = 0;
+            try {
+                localStorage.setItem('al_rihan_cart_count', num);
+            } catch (e) {}
             document.querySelectorAll('.cart-count, .cartCount').forEach(function(el) {
                 el.textContent = num;
                 if (num > 0) {
@@ -653,14 +661,15 @@
             });
         }
 
-        // Global Add To Cart for cards (New Arrivals, Bestsellers, Related)
+        // Global Add To Cart for cards (New Arrivals, Bestsellers, Listing, Wishlist, Related)
         document.addEventListener('click', function(e) {
-            const btnEl = e.target.closest('.js-rel-add-cart, .add-cart-btn');
+            const btnEl = e.target.closest('.js-rel-add-cart, .add-cart-btn, .js-add-to-cart, .add-to-cart-btn');
             if (!btnEl) return;
-            if (btnEl.classList.contains('js-detail-add-cart') || btnEl.classList.contains('product-add-cart'))
+            if (btnEl.classList.contains('js-detail-add-cart') || btnEl.classList.contains('product-add-cart') ||
+                btnEl.classList.contains('js-out-of-stock-btn') || btnEl.disabled)
                 return;
 
-            const addUrl = btnEl.getAttribute('data-url');
+            const addUrl = btnEl.getAttribute('data-url') || btnEl.getAttribute('data-add-url');
             if (!addUrl) return;
 
             e.preventDefault();
@@ -671,22 +680,30 @@
             const csrfMeta = document.querySelector('meta[name="csrf-token"]');
             const csrfToken = csrfMeta ? csrfMeta.getAttribute('content') : '';
 
+            const variantId = btnEl.getAttribute('data-variant-id') || '';
+            const size = btnEl.getAttribute('data-size') || '';
+
             btnEl.setAttribute('data-busy', '1');
             btnEl.disabled = true;
             const origHtml = btnEl.innerHTML;
             btnEl.innerHTML = '<span>Adding...</span>';
 
+            const payload = {
+                quantity: 1
+            };
+            if (variantId) payload.variant_id = variantId;
+            if (size) payload.size = size;
+
             fetch(addUrl, {
                     method: 'POST',
+                    credentials: 'same-origin',
                     headers: {
                         'Content-Type': 'application/json',
                         'X-CSRF-TOKEN': csrfToken,
                         'X-Requested-With': 'XMLHttpRequest',
                         'Accept': 'application/json'
                     },
-                    body: JSON.stringify({
-                        quantity: 1
-                    })
+                    body: JSON.stringify(payload)
                 })
                 .then(res => res.json())
                 .then(data => {

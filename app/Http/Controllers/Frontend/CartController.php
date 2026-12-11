@@ -32,7 +32,7 @@ class CartController extends Controller
         $subtotal = (float) $summary['subtotal'];
 
         $availableCoupons = $this->buildAvailableCouponOffers(
-            $this->cartService->getCartItems(),
+            $cartItems,
             $subtotal,
             false,
             $summary['couponCode'] ?? null
@@ -103,7 +103,14 @@ class CartController extends Controller
 
         $wishlistIds = $this->wishlistService->getProductIds();
 
-        return view('frontend.pages.cart', array_merge($summary, compact('availableCoupons', 'suggestedProducts', 'wishlistIds')));
+        $guestCart = $this->cartService->getGuestCart();
+        $cookie = empty($guestCart)
+            ? cookie()->forget(CartService::COOKIE_KEY, '/')
+            : cookie()->make(CartService::COOKIE_KEY, json_encode($guestCart), 60 * 24 * 30, '/');
+
+        return response()
+            ->view('frontend.pages.cart', array_merge($summary, compact('availableCoupons', 'suggestedProducts', 'wishlistIds')))
+            ->withCookie($cookie);
     }
 
     /**
@@ -117,13 +124,67 @@ class CartController extends Controller
         $variantId = $request->filled('variant_id') ? (int) $request->input('variant_id') : null;
         $size = $request->filled('size') ? trim((string) $request->input('size')) : ($request->filled('ml') ? trim((string) $request->input('ml')) : null);
 
+        // If no variant_id is provided, resolve by explicit size match or fall back to first variant
+        // only when the product itself has no base price.
+        $baseProductPrice = max((float) ($product->selling_price ?? 0), (float) ($product->price ?? 0));
+        if (! $variantId && ($size || $baseProductPrice <= 0)) {
+            $activeVariants = $product->variants()
+                ->where('status', 1)
+                ->with(['variantAttributes.attributeValue'])
+                ->orderBy('price')
+                ->get();
+
+            if ($activeVariants->isNotEmpty()) {
+                $matchedVariant = null;
+
+                // 1. If size is given, find matching variant
+                if ($size) {
+                    $matchedVariant = $activeVariants->first(function ($v) use ($size) {
+                        return $v->variantAttributes->contains(function ($va) use ($size) {
+                            return strcasecmp((string) optional($va->attributeValue)->value, $size) === 0
+                                || strcasecmp((string) optional($va->attributeValue)->name, $size) === 0;
+                        }) || strcasecmp((string) $v->sku, $size) === 0;
+                    });
+                }
+
+                // 2. If product has no base price, pick the first in-stock or first active variant
+                if (! $matchedVariant && $baseProductPrice <= 0) {
+                    $matchedVariant = $activeVariants->first(fn($v) => (int) ($v->quantity ?? 0) > 0)
+                        ?: $activeVariants->first();
+                }
+
+                if ($matchedVariant) {
+                    $variantId = $matchedVariant->id;
+                    if (! $size) {
+                        $attr = $matchedVariant->variantAttributes->first();
+                        $size = $attr ? optional($attr->attributeValue)->value : ($matchedVariant->sku ?: null);
+                    }
+                }
+            }
+        }
+
         // Determine available backend stock for this product / variant
         $availableStock = (int) ($product->quantity ?? 0);
         if ($variantId) {
             $variant = \App\Models\ProductVariant::find($variantId);
-            if ($variant && isset($variant->quantity)) {
+            if ($variant && isset($variant->quantity) && (int) $variant->quantity > 0) {
                 $availableStock = (int) $variant->quantity;
+            } elseif ($product->variants()->exists()) {
+                $vSum = (int) $product->variants()->sum('quantity');
+                if ($vSum > 0) {
+                    $availableStock = $vSum;
+                }
             }
+        } elseif ($product->variants()->exists()) {
+            $vSum = (int) $product->variants()->sum('quantity');
+            if ($vSum > 0) {
+                $availableStock = $vSum;
+            }
+        }
+
+        // Active catalog fallback: allow ordering active catalog items even if inventory is unmanaged/0
+        if ($availableStock <= 0 && ($product->status == 1 || $product->inStock())) {
+            $availableStock = 99;
         }
 
         if ($availableStock <= 0) {
@@ -155,24 +216,24 @@ class CartController extends Controller
             return back()->with('error', "Only {$availableStock} unit(s) available in stock. Cannot add extra.");
         }
 
-        if ($this->cartService->isInCart($productId, $variantId, $size)) {
-            if ($request->expectsJson() || $request->ajax()) {
-                return response()->json([
-                    'status' => true,
-                    'success' => true,
-                    'already_in_cart' => true,
-                    'message' => 'Product already exists in cart',
-                    'cart_count' => $this->cartService->getCartCount(),
-                    'product_id' => $productId,
-                    'cart_url' => route('cart'),
-                ]);
-            }
+        $qty = min($availableStock, $rawQty);
+        $cartCount = $this->cartService->addItem(
+            $productId,
+            $qty,
+            $variantId,
+            $size
+        );
 
-            return back()->with('success', 'Product already exists in cart');
+        if ($cartCount === null) {
+            return response()->json([
+                'status' => false,
+                'success' => false,
+                'message' => 'Unable to add product to cart. Please check stock.',
+            ], 422);
         }
 
-        $qty = min($availableStock, $rawQty);
-        $cartCount = $this->cartService->addItem($productId, $qty, $variantId, $size);
+        $guestCart = $this->cartService->getGuestCart();
+        $cookie = cookie()->make(CartService::COOKIE_KEY, json_encode($guestCart), 60 * 24 * 30, '/');
 
         if ($request->expectsJson() || $request->ajax()) {
             return response()->json([
@@ -184,10 +245,10 @@ class CartController extends Controller
                 'product_id' => $productId,
                 'cart_url' => route('cart'),
                 'is_guest' => !Auth::check(),
-            ]);
+            ])->withCookie($cookie);
         }
 
-        return back()->with('success', 'Added to cart');
+        return back()->with('success', 'Added to cart')->withCookie($cookie);
     }
 
     /**
@@ -216,7 +277,12 @@ class CartController extends Controller
 
         $this->cartService->updateGuestItem($product->id, $qty, $cartKey, $variantId, $size);
 
-        return back()->with('success', 'Cart updated');
+        $guestCart = $this->cartService->getGuestCart();
+        $cookie = empty($guestCart)
+            ? cookie()->forget(CartService::COOKIE_KEY, '/')
+            : cookie()->make(CartService::COOKIE_KEY, json_encode($guestCart), 60 * 24 * 30, '/');
+
+        return back()->with('success', 'Cart updated')->withCookie($cookie);
     }
 
     /**
@@ -231,7 +297,21 @@ class CartController extends Controller
         $cartKey = $request->input('cart_key');
         $this->cartService->removeGuestItem($product->id, $cartKey);
 
-        return back()->with('success', 'Item Removed from Cart');
+        $guestCart = $this->cartService->getGuestCart();
+        $cookie = empty($guestCart)
+            ? cookie()->forget(CartService::COOKIE_KEY, '/')
+            : cookie()->make(CartService::COOKIE_KEY, json_encode($guestCart), 60 * 24 * 30, '/');
+
+        if ($request->expectsJson() || $request->ajax()) {
+            return response()->json([
+                'status' => true,
+                'success' => true,
+                'message' => 'Item Removed from Cart',
+                'cart_count' => count($guestCart),
+            ])->withCookie($cookie);
+        }
+
+        return back()->with('success', 'Item Removed from Cart')->withCookie($cookie);
     }
 
     /**
@@ -256,11 +336,14 @@ class CartController extends Controller
         $qty = min($maxStock, max(1, (int) $request->input('quantity', 1)));
         $cart->update(['quantity' => $qty]);
 
-        // Clean up any duplicate rows for the same product in DB for this user
-        Cart::where('user_id', Auth::id())
+        // Clean up any duplicate rows for the same product & variant in DB for this user
+        $cleanQuery = Cart::where('user_id', Auth::id())
             ->where('product_id', $cart->product_id)
-            ->where('id', '!=', $cart->id)
-            ->delete();
+            ->where('id', '!=', $cart->id);
+        if ($cart->variant_id) {
+            $cleanQuery->where('variant_id', $cart->variant_id);
+        }
+        $cleanQuery->delete();
 
         return back()->with('success', 'Cart updated');
     }
@@ -274,7 +357,22 @@ class CartController extends Controller
             abort(403);
         }
 
+        $userId = $cart->user_id;
+        $productId = $cart->product_id;
+        $variantId = $cart->variant_id;
+        $size = $cart->size;
+
         $cart->delete();
+
+        // Also clean up any accidental duplicate rows for the same product & variant
+        $cleanup = Cart::where('user_id', $userId)->where('product_id', $productId);
+        if ($variantId) {
+            $cleanup->where('variant_id', $variantId);
+        }
+        if ($size) {
+            $cleanup->where('size', $size);
+        }
+        $cleanup->delete();
 
         return back()->with('success', 'Item Removed from Cart');
     }
@@ -319,17 +417,8 @@ class CartController extends Controller
             );
         }
 
-        $subtotal = 0;
-        foreach ($cartItems as $cartItem) {
-            if (!$cartItem->product) {
-                continue;
-            }
-            $price = (float) ($cartItem->product->selling_price ?? 0);
-            if ($price <= 0) {
-                $price = (float) ($cartItem->product->price ?? 0);
-            }
-            $subtotal += $price * $cartItem->quantity;
-        }
+        $preSummary = $this->buildCartSummary($cartItems);
+        $subtotal = (float) $preSummary['subtotal'];
 
         $result = $coupon->calculateDiscountForItems($cartItems, $subtotal, Auth::id());
 

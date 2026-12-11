@@ -11,8 +11,8 @@ class HeaderTopBarSettingController extends Controller
     public function edit()
     {
         $setting = HeaderTopBarSetting::firstOrCreate([], [
-            'title1' => 'Get free home delivery',
-            'title2' => 'Get free home delivery',
+            'title1' => '',
+            'title2' => '',
         ]);
 
         return view('admin.header-top-bar-settings.edit', compact('setting'));

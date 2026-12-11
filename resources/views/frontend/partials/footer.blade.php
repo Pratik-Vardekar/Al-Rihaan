@@ -135,7 +135,7 @@
         <div class="alrihan-footer-column">
             <h4>Explore</h4>
             <ul>
-                <li><a href="/">Home</a></li>
+                <li><a href="{{ route('home') }}">Home</a></li>
                 <li><a href="{{ route('product.listing') }}">Our Collections</a></li>
                 <li><a href="{{ route('best.sellers') }}">Bestsellers</a></li>
                 <li><a href="{{ route('gifting') }}">Gift Sets</a></li>

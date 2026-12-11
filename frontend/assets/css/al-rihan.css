@@ -110,11 +110,16 @@ button {
     align-items: center;
     justify-content: center;
     gap: 9px;
+    color: white;
     padding: 12px 22px;
     font-family: var(--font-body);
     font-size: 13px;
     font-weight: 600;
     transition: var(--transition);
+}
+
+.cpa {
+    background-color: #080808;
 }
 
 .btn-primary {
@@ -5543,9 +5548,6 @@ button {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
-    .product-purchase-row {
-        grid-template-columns: 90px minmax(0, 1fr);
-    }
 
     .product-add-cart {
         padding: 10px;
@@ -6245,6 +6247,9 @@ button {
 }
 
 @media(max-width: 991px) {
+    .product-details-page {
+        padding: 0px;
+    }
 
     .contact-container {
         grid-template-columns: .85fr 1.15fr;

@@ -360,6 +360,7 @@
 
                     fetch(addUrl, {
                             method: 'POST',
+                            credentials: 'same-origin',
                             headers: {
                                 'X-CSRF-TOKEN': csrfToken,
                                 'X-Requested-With': 'XMLHttpRequest',

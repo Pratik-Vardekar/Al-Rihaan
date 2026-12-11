@@ -250,7 +250,7 @@ class ProductController extends Controller
 
             'variants.*.quantity' => 'nullable|numeric',
 
-            'variants.*.image' => 'nullable|image|mimes:jpg,jpeg,png,webp',
+            'variants.*.image' => 'nullable|image|mimes:jpg,jpeg,png,webp,gif',
 
             'variants.*.attributes' => 'nullable|array',
 
@@ -411,14 +411,15 @@ class ProductController extends Controller
                     // VARIANT IMAGE
 
                     $variantImage = null;
+                    $uploadedVariantFile = $request->file("variants.{$index}.image");
+                    if (! $uploadedVariantFile && isset($variant['image']) && $variant['image'] instanceof \Illuminate\Http\UploadedFile) {
+                        $uploadedVariantFile = $variant['image'];
+                    }
 
-                    if (
-                        isset($variant['image']) &&
-                        $variant['image'] instanceof \Illuminate\Http\UploadedFile
-                    ) {
-                        $image = $variant['image'];
-                        $variantImage = time() . rand(111, 999) . '.' . $image->extension();
-                        $this->saveProductImage($image, $variantImage);
+                    if ($uploadedVariantFile instanceof \Illuminate\Http\UploadedFile && $uploadedVariantFile->isValid()) {
+                        $ext = $uploadedVariantFile->extension() ?: $uploadedVariantFile->getClientOriginalExtension() ?: 'jpg';
+                        $variantImage = time() . '_' . $index . '_' . rand(111, 999) . '.' . $ext;
+                        $this->saveProductImage($uploadedVariantFile, $variantImage);
                     }
 
                     // CREATE VARIANT
@@ -583,7 +584,7 @@ class ProductController extends Controller
             'variants.*.price' => 'nullable|numeric',
             'variants.*.selling_price' => 'nullable|numeric',
             'variants.*.quantity' => 'nullable|numeric',
-            'variants.*.image' => 'nullable|image|mimes:jpg,jpeg,png,webp',
+            'variants.*.image' => 'nullable|image|mimes:jpg,jpeg,png,webp,gif',
             'variants.*.old_image' => 'nullable|string',
             'variants.*.attributes' => 'nullable|array',
             'variants.*.attributes.*.attribute' => 'nullable',
@@ -751,12 +752,17 @@ class ProductController extends Controller
             // SAVE NEW VARIANTS
             // =========================================
             if ($request->input('product_type') === 'variable' && $request->has('variants') && is_array($request->variants) && count($request->variants) > 0) {
-                foreach ($request->variants as $variant) {
-                    $variantImage = $variant['old_image'] ?? null;
-                    if (isset($variant['image']) && $variant['image'] instanceof \Illuminate\Http\UploadedFile) {
-                        $image = $variant['image'];
-                        $variantImage = time() . rand(111, 999) . '.' . $image->extension();
-                        $this->saveProductImage($image, $variantImage);
+                foreach ($request->variants as $index => $variant) {
+                    $variantImage = !empty($variant['old_image']) ? trim((string) $variant['old_image']) : null;
+                    $uploadedVariantFile = $request->file("variants.{$index}.image");
+                    if (! $uploadedVariantFile && isset($variant['image']) && $variant['image'] instanceof \Illuminate\Http\UploadedFile) {
+                        $uploadedVariantFile = $variant['image'];
+                    }
+
+                    if ($uploadedVariantFile instanceof \Illuminate\Http\UploadedFile && $uploadedVariantFile->isValid()) {
+                        $ext = $uploadedVariantFile->extension() ?: $uploadedVariantFile->getClientOriginalExtension() ?: 'jpg';
+                        $variantImage = time() . '_' . $index . '_' . rand(111, 999) . '.' . $ext;
+                        $this->saveProductImage($uploadedVariantFile, $variantImage);
                     }
 
                     $productVariant = ProductVariant::create([
@@ -1281,27 +1287,34 @@ class ProductController extends Controller
     }
 
     /**
-     * Helper to save product image to both public_path and base_path.
+     * Helper to save product image directly to base_path (active web root) and mirror to public_path.
      */
     protected function saveProductImage($file, string $imageName): void
     {
-        $publicDir = public_path('backend/assets/images/product');
         $baseDir   = base_path('backend/assets/images/product');
+        $publicDir = public_path('backend/assets/images/product');
 
-        if (! file_exists($publicDir)) {
-            @mkdir($publicDir, 0755, true);
-        }
         if (! file_exists($baseDir)) {
             @mkdir($baseDir, 0755, true);
         }
+        if (! file_exists($publicDir)) {
+            @mkdir($publicDir, 0755, true);
+        }
 
-        $file->move($publicDir, $imageName);
+        $targetDir = (is_dir($baseDir) && is_writable($baseDir)) ? $baseDir : $publicDir;
+        $file->move($targetDir, $imageName);
 
-        $publicFile = $publicDir . DIRECTORY_SEPARATOR . $imageName;
         $baseFile   = $baseDir . DIRECTORY_SEPARATOR . $imageName;
+        $publicFile = $publicDir . DIRECTORY_SEPARATOR . $imageName;
 
-        if (file_exists($publicFile) && ! file_exists($baseFile)) {
-            @copy($publicFile, $baseFile);
+        if ($targetDir === $baseDir) {
+            if (file_exists($baseFile) && realpath($publicDir) !== realpath($baseDir) && ! file_exists($publicFile)) {
+                @copy($baseFile, $publicFile);
+            }
+        } else {
+            if (file_exists($publicFile) && ! file_exists($baseFile)) {
+                @copy($publicFile, $baseFile);
+            }
         }
     }
 

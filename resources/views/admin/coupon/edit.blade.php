@@ -1,499 +1,472 @@
 @extends('layouts.admin')
 
 @push('styles')
-
-<link href="https://cdn.jsdelivr.net/npm/tom-select@2.3.1/dist/css/tom-select.bootstrap5.min.css" rel="stylesheet"/>
-
+    <link href="https://cdn.jsdelivr.net/npm/tom-select@2.3.1/dist/css/tom-select.bootstrap5.min.css" rel="stylesheet" />
 @endpush
 
 
 @section('content')
+    <div class="container-fluid py-4">
 
-<div class="container-fluid py-4">
+        <div class="page-header">
 
-    <div class="page-header">
+            <h2 class="page-title">
+                Edit Coupon
+            </h2>
 
-        <h2 class="page-title">
-            Edit Coupon
-        </h2>
+            <div class="page-subtitle">
+                Update coupon details easily
+            </div>
 
-        <div class="page-subtitle">
-            Update coupon details easily
         </div>
+
+        <form action="{{ route('coupon.update', $coupon->id) }}" method="POST">
+
+            @csrf
+            @method('PUT')
+
+            <div class="row g-4">
+
+                {{-- COUPON DETAILS --}}
+                <div class="col-12">
+
+                    <div class="coupon-card">
+
+                        <div class="coupon-card-header">
+
+                            <div class="section-title">
+                                Coupon Details
+                            </div>
+
+                        </div>
+
+                        <div class="coupon-card-body">
+
+                            <div class="row g-4">
+
+                                {{-- COUPON CODE --}}
+                                <div class="col-lg-6 col-md-6 col-12">
+                                    <div class="form-group">
+                                        <label class="form-label">
+                                            <span>Coupon Code</span>
+                                            <small>Unique coupon name</small>
+                                        </label>
+                                        <input type="text" name="code" class="form-control"
+                                            value="{{ old('code', $coupon->code) }}" required>
+                                    </div>
+                                </div>
+
+                                {{-- COUPON TYPE --}}
+                                <div class="col-lg-6 col-md-6 col-12">
+                                    <div class="form-group">
+                                        <label class="form-label">
+                                            <span>Coupon Type</span>
+                                            <small>Discount format</small>
+                                        </label>
+                                        <select name="type" id="couponTypeSelect" class="form-select">
+                                            <option value="fixed"
+                                                {{ old('type', $coupon->type) === 'fixed' ? 'selected' : '' }}>
+                                                Fixed Amount
+                                            </option>
+                                            <option value="percent"
+                                                {{ old('type', $coupon->type) === 'percent' ? 'selected' : '' }}>
+                                                Percentage
+                                            </option>
+                                        </select>
+                                    </div>
+                                </div>
+
+                                @php $isPercent = old('type', $coupon->type) === 'percent'; @endphp
+                                {{-- VALUE --}}
+                                <div class="col-lg-6 col-md-6 col-12" id="couponValueCol">
+                                    <div class="form-group">
+                                        <label class="form-label">
+                                            <span>Coupon Value</span>
+                                            <small
+                                                id="couponValueHelp">{{ $isPercent ? 'Discount percentage (%)' : 'Discount value (₹)' }}</small>
+                                        </label>
+                                        <div class="input-group">
+                                            <span class="input-group-text"
+                                                id="couponValueUnit">{{ $isPercent ? '%' : '₹' }}</span>
+                                            <input type="number" name="value" id="couponValueInput" step="any"
+                                                min="0" @if ($isPercent) max="100" @endif
+                                                class="form-control" value="{{ old('value', $coupon->value) }}" required>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                {{-- MIN AMOUNT --}}
+                                <div class="col-lg-6 col-md-6 col-12" id="minAmountCol">
+                                    <div class="form-group">
+                                        <label class="form-label">
+                                            <span>Minimum Amount</span>
+                                            <small>Optional (e.g. 2000 for ₹2000+)</small>
+                                        </label>
+                                        <div class="input-group">
+                                            <span class="input-group-text">₹</span>
+                                            <input type="number" name="minimum_amount" step="any" min="0"
+                                                class="form-control"
+                                                value="{{ old('minimum_amount', $coupon->minimum_amount) }}">
+                                        </div>
+                                    </div>
+                                </div>
+
+                                {{-- START DATE --}}
+                                <div class="col-lg-4 col-md-4 col-12">
+                                    <div class="form-group">
+                                        <label class="form-label">
+                                            <span>Start Date</span>
+                                            <small>Coupon start date</small>
+                                        </label>
+                                        <input type="date" name="start_date" class="form-control"
+                                            value="{{ old('start_date', $coupon->start_date ? \Carbon\Carbon::parse($coupon->start_date)->format('Y-m-d') : '') }}"
+                                            required>
+                                    </div>
+                                </div>
+
+                                {{-- END DATE --}}
+                                <div class="col-lg-4 col-md-4 col-12">
+                                    <div class="form-group">
+                                        <label class="form-label">
+                                            <span>End Date</span>
+                                            <small>Coupon expiry date</small>
+                                        </label>
+                                        <input type="date" name="end_date" class="form-control"
+                                            value="{{ old('end_date', $coupon->end_date ? \Carbon\Carbon::parse($coupon->end_date)->format('Y-m-d') : '') }}"
+                                            required>
+                                    </div>
+                                </div>
+
+                                {{-- STATUS --}}
+                                <div class="col-lg-4 col-md-4 col-12">
+                                    <div class="form-group">
+                                        <label class="form-label">
+                                            <span>Status</span>
+                                            <small>Coupon status</small>
+                                        </label>
+                                        <select name="status" class="form-select" required>
+                                            <option value="1"
+                                                {{ old('status', $coupon->status) == 1 ? 'selected' : '' }}>
+                                                Active
+                                            </option>
+                                            <option value="0"
+                                                {{ old('status', $coupon->status) == 0 ? 'selected' : '' }}>
+                                                Inactive
+                                            </option>
+                                        </select>
+                                    </div>
+                                </div>
+
+                                {{-- SHOW IN TOP HEADER --}}
+                                <div class="col-lg-6 col-md-6 col-12">
+                                    <div class="form-group">
+                                        <label class="form-label d-flex justify-content-between align-items-center">
+                                            <span>Show in Top Header</span>
+                                            <small>Feature in website top bar (Max 2)</small>
+                                        </label>
+                                        <div class="form-check form-switch pt-2">
+                                            <input class="form-check-input" type="checkbox" name="show_in_header"
+                                                id="show_in_header" value="1"
+                                                {{ old('show_in_header', $coupon->show_in_header ?? false) ? 'checked' : '' }}
+                                                role="switch">
+                                            <label class="form-check-label ms-2 small fw-semibold text-secondary"
+                                                for="show_in_header">
+                                                Show in Top Header
+                                            </label>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                {{-- USAGE LIMIT PER USER --}}
+                                <div class="col-lg-6 col-md-6 col-12">
+                                    <div class="form-group">
+                                        <label class="form-label">
+                                            <span>Usage Limit Per User</span>
+                                            <small>Default: 1 (1 user 1 coupon 1 time)</small>
+                                        </label>
+                                        <input type="number" name="usage_limit" class="form-control" placeholder="1"
+                                            value="{{ old('usage_limit', $coupon->usage_limit ?? 1) }}">
+                                    </div>
+                                </div>
+
+                            </div>
+
+                        </div>
+
+                    </div>
+
+                </div>
+
+                {{-- INCLUDE CATEGORY --}}
+                <div class="col-lg-6">
+
+                    <div class="coupon-card">
+
+                        <div class="coupon-card-header">
+                            <div class="section-title include-title">
+                                Include Categories
+                            </div>
+                        </div>
+
+                        <div class="coupon-card-body">
+
+                            <select id="categories" name="categories[]" multiple>
+
+                                @foreach ($categories as $category)
+                                    <option value="{{ $category->id }}"
+                                        {{ in_array($category->id, $coupon->category_ids ?? []) ? 'selected' : '' }}>
+
+                                        {{ $category->name }}
+
+                                    </option>
+                                @endforeach
+
+                            </select>
+
+                        </div>
+
+                    </div>
+
+                </div>
+
+                {{-- EXCLUDE CATEGORY --}}
+                <div class="col-lg-6">
+
+                    <div class="coupon-card">
+
+                        <div class="coupon-card-header">
+                            <div class="section-title exclude-title">
+                                Exclude Categories
+                            </div>
+                        </div>
+
+                        <div class="coupon-card-body">
+
+                            <select id="excluded_categories" name="excluded_categories[]" multiple>
+
+                                @foreach ($categories as $category)
+                                    <option value="{{ $category->id }}"
+                                        {{ in_array($category->id, $coupon->exclude_category_ids ?? []) ? 'selected' : '' }}>
+                                        {{ $category->name }}
+                                    </option>
+                                @endforeach
+
+                            </select>
+
+                        </div>
+
+                    </div>
+
+                </div>
+
+                {{-- INCLUDE PRODUCTS --}}
+                <div class="col-lg-6">
+
+                    <div class="coupon-card">
+
+                        <div class="coupon-card-header">
+                            <div class="section-title include-title">
+                                Include Products
+                            </div>
+                        </div>
+
+                        <div class="coupon-card-body">
+
+                            <select id="products" name="products[]" multiple>
+
+                                @foreach ($products as $product)
+                                    <option value="{{ $product->id }}"
+                                        {{ in_array($product->id, $coupon->product_ids ?? []) ? 'selected' : '' }}>
+
+                                        {{ $product->name }}
+
+                                    </option>
+                                @endforeach
+
+                            </select>
+
+                        </div>
+
+                    </div>
+
+                </div>
+
+                {{-- EXCLUDE PRODUCTS --}}
+                <div class="col-lg-6">
+
+                    <div class="coupon-card">
+
+                        <div class="coupon-card-header">
+                            <div class="section-title exclude-title">
+                                Exclude Products
+                            </div>
+                        </div>
+
+                        <div class="coupon-card-body">
+
+                            <select id="excluded_products" name="excluded_products[]" multiple>
+
+                                @foreach ($products as $product)
+                                    <option value="{{ $product->id }}"
+                                        {{ in_array($product->id, $coupon->exclude_product_ids ?? []) ? 'selected' : '' }}>
+
+                                        {{ $product->name }}
+
+                                    </option>
+                                @endforeach
+
+                            </select>
+
+                        </div>
+
+                    </div>
+
+                </div>
+
+                {{-- BUTTONS --}}
+                <div class="col-12 d-flex gap-3">
+
+                    <button type="submit" class="btn btn-save">
+
+                        Update Coupon
+
+                    </button>
+
+                    <a href="{{ route('coupon.index') }}" class="btn btn-light btn-cancel">
+
+                        Cancel
+
+                    </a>
+
+                </div>
+
+            </div>
+
+        </form>
 
     </div>
-
-    <form action="{{ route('coupon.update', $coupon->id) }}"
-          method="POST">
-
-        @csrf
-        @method('PUT')
-
-        <div class="row g-4">
-
-            {{-- COUPON DETAILS --}}
-            <div class="col-12">
-
-                <div class="coupon-card">
-
-                    <div class="coupon-card-header">
-
-                        <div class="section-title">
-                            Coupon Details
-                        </div>
-
-                    </div>
-
-                    <div class="coupon-card-body">
-
-                        <div class="row g-4">
-
-                            <div class="col-lg-6">
-
-                                <div class="form-group">
-
-                                    <label class="form-label">
-                                        <span>Coupon Code</span>
-                                    </label>
-
-                                    <input type="text"
-                                           name="code"
-                                           class="form-control"
-                                           value="{{ $coupon->code }}"
-                                           required>
-
-                                </div>
-
-                            </div>
-
-                            <div class="col-lg-6">
-
-                                <div class="form-group">
-
-                                    <label class="form-label">
-                                        <span>Coupon Type</span>
-                                    </label>
-
-                                    <select name="type"
-                                            class="form-select">
-
-                                        <option value="fixed"
-                                            {{ $coupon->type == 'fixed' ? 'selected' : '' }}>
-                                            Fixed
-                                        </option>
-
-                                        <option value="percent"
-                                            {{ $coupon->type == 'percent' ? 'selected' : '' }}>
-                                            Percentage
-                                        </option>
-
-                                    </select>
-
-                                </div>
-
-                            </div>
-
-                            <div class="col-lg-4">
-
-                                <div class="form-group">
-
-                                    <label class="form-label">
-                                        <span>Coupon Value</span>
-                                    </label>
-
-                                    <input type="number"
-                                           name="value"
-                                           class="form-control"
-                                           value="{{ $coupon->value }}">
-
-                                </div>
-
-                            </div>
-
-                            <div class="col-lg-4">
-
-                                <div class="form-group">
-
-                                    <label class="form-label">
-                                        <span>Minimum Amount</span>
-                                    </label>
-
-                                    <input type="number"
-                                           name="minimum_amount"
-                                           class="form-control"
-                                           value="{{ $coupon->minimum_amount }}">
-
-                                </div>
-
-                            </div>
-
-                            <div class="col-lg-4">
-
-                                <div class="form-group">
-
-                                    <label class="form-label">
-                                        <span>Maximum Discount</span>
-                                    </label>
-
-                                    <input type="number"
-                                           name="maximum_discount"
-                                           class="form-control"
-                                           value="{{ $coupon->maximum_discount }}">
-
-                                </div>
-
-                            </div>
-
-                            <div class="col-lg-4">
-
-                                <div class="form-group">
-
-                                    <label class="form-label">
-                                        <span>Start Date</span>
-                                    </label>
-
-                                    <input type="date"
-                                           name="start_date"
-                                           class="form-control"
-                                           value="{{ \Carbon\Carbon::parse($coupon->start_date)->format('Y-m-d') }}">
-
-                                </div>
-
-                            </div>
-
-                            <div class="col-lg-4">
-
-                                <div class="form-group">
-
-                                    <label class="form-label">
-                                        <span>End Date</span>
-                                    </label>
-
-                                    <input type="date"
-                                           name="end_date"
-                                           class="form-control"
-                                           value="{{ \Carbon\Carbon::parse($coupon->end_date)->format('Y-m-d') }}">
-
-                                </div>
-
-                            </div>
-
-                            <div class="col-lg-4">
-
-                                <div class="form-group">
-
-                                    <label class="form-label">
-                                        <span>Status</span>
-                                    </label>
-
-                                    <select name="status"
-                                            class="form-select">
-
-                                        <option value="1"
-                                            {{ $coupon->status == 1 ? 'selected' : '' }}>
-                                            Active
-                                        </option>
-
-                                        <option value="0"
-                                            {{ $coupon->status == 0 ? 'selected' : '' }}>
-                                            Inactive
-                                        </option>
-
-                                    </select>
-
-                                </div>
-
-                            </div>
-
-                            <div class="col-lg-4">
-
-                                <div class="form-group">
-
-                                    <label class="form-label">
-                                        <span>Usage Limit</span>
-                                        <small class="text-muted">Total uses (1 use per user enforced)</small>
-                                    </label>
-
-                                    <input type="number"
-                                           name="usage_limit"
-                                           class="form-control"
-                                           placeholder="Unlimited (1 per user)"
-                                           value="{{ $coupon->usage_limit }}">
-
-                                </div>
-
-                            </div>
-
-                        </div>
-
-                    </div>
-
-                </div>
-
-            </div>
-
-            {{-- INCLUDE CATEGORY --}}
-            <div class="col-lg-6">
-
-                <div class="coupon-card">
-
-                    <div class="coupon-card-header">
-                        <div class="section-title include-title">
-                            Include Categories
-                        </div>
-                    </div>
-
-                    <div class="coupon-card-body">
-
-                        <select id="categories"
-                                name="categories[]"
-                                multiple>
-
-                            @foreach($categories as $category)
-
-                                <option value="{{ $category->id }}"
-                                    {{ in_array($category->id, $coupon->category_ids ?? []) ? 'selected' : '' }}>
-
-                                    {{ $category->name }}
-
-                                </option>
-
-                            @endforeach
-
-                        </select>
-
-                    </div>
-
-                </div>
-
-            </div>
-
-            {{-- EXCLUDE CATEGORY --}}
-            <div class="col-lg-6">
-
-                <div class="coupon-card">
-
-                    <div class="coupon-card-header">
-                        <div class="section-title exclude-title">
-                            Exclude Categories
-                        </div>
-                    </div>
-
-                    <div class="coupon-card-body">
-
-                        <select id="excluded_categories"
-                                name="excluded_categories[]"
-                                multiple>
-
-                            @foreach($categories as $category)
-
-                               <option value="{{ $category->id }}"
-  {{ in_array($category->id, $coupon->exclude_category_ids ?? []) ? 'selected' : '' }}>
-    {{ $category->name }}
-</option>
-
-                            @endforeach
-
-                        </select>
-
-                    </div>
-
-                </div>
-
-            </div>
-
-            {{-- INCLUDE PRODUCTS --}}
-            <div class="col-lg-6">
-
-                <div class="coupon-card">
-
-                    <div class="coupon-card-header">
-                        <div class="section-title include-title">
-                            Include Products
-                        </div>
-                    </div>
-
-                    <div class="coupon-card-body">
-
-                        <select id="products"
-                                name="products[]"
-                                multiple>
-
-                            @foreach($products as $product)
-
-                                <option value="{{ $product->id }}"
-                                    {{ in_array($product->id, $coupon->product_ids ?? []) ? 'selected' : '' }}>
-
-                                    {{ $product->name }}
-
-                                </option>
-
-                            @endforeach
-
-                        </select>
-
-                    </div>
-
-                </div>
-
-            </div>
-
-            {{-- EXCLUDE PRODUCTS --}}
-            <div class="col-lg-6">
-
-                <div class="coupon-card">
-
-                    <div class="coupon-card-header">
-                        <div class="section-title exclude-title">
-                            Exclude Products
-                        </div>
-                    </div>
-
-                    <div class="coupon-card-body">
-
-                        <select id="excluded_products"
-                                name="excluded_products[]"
-                                multiple>
-
-                            @foreach($products as $product)
-
-                                <option value="{{ $product->id }}"
-                                    {{ in_array($product->id, $coupon->exclude_product_ids ?? []) ? 'selected' : '' }}>
-
-                                    {{ $product->name }}
-
-                                </option>
-
-                            @endforeach
-
-                        </select>
-
-                    </div>
-
-                </div>
-
-            </div>
-
-            {{-- BUTTONS --}}
-            <div class="col-12 d-flex gap-3">
-
-                <button type="submit"
-                        class="btn btn-save">
-
-                    Update Coupon
-
-                </button>
-
-                <a href="{{ route('coupon.index') }}"
-                   class="btn btn-light btn-cancel">
-
-                    Cancel
-
-                </a>
-
-            </div>
-
-        </div>
-
-    </form>
-
-</div>
-
 @endsection
 
 
 @push('scripts')
+    <script src="https://cdn.jsdelivr.net/npm/tom-select@2.3.1/dist/js/tom-select.complete.min.js"></script>
 
-<script src="https://cdn.jsdelivr.net/npm/tom-select@2.3.1/dist/js/tom-select.complete.min.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
 
-<script>
-document.addEventListener('DOMContentLoaded', function () {
+            const settings = {
+                plugins: ['remove_button'],
+                create: false,
+                maxItems: null,
+                hidePlaceholder: true,
+                dropdownParent: 'body'
+            };
 
-    const settings = {
-        plugins: ['remove_button'],
-        create: false,
-        maxItems: null,
-        hidePlaceholder: true,
-        dropdownParent: 'body'
-    };
+            const includeCategories = new TomSelect('#categories', settings);
+            const excludeCategories = new TomSelect('#excluded_categories', settings);
 
-    const includeCategories = new TomSelect('#categories', settings);
-    const excludeCategories = new TomSelect('#excluded_categories', settings);
+            const includeProducts = new TomSelect('#products', settings);
+            const excludeProducts = new TomSelect('#excluded_products', settings);
 
-    const includeProducts = new TomSelect('#products', settings);
-    const excludeProducts = new TomSelect('#excluded_products', settings);
+            function syncCategoryDropdowns() {
 
-    function syncCategoryDropdowns() {
+                const included = includeCategories.getValue();
+                const excluded = excludeCategories.getValue();
 
-        const included = includeCategories.getValue();
-        const excluded = excludeCategories.getValue();
+                includeCategories.clearOptions();
+                excludeCategories.clearOptions();
 
-        includeCategories.clearOptions();
-        excludeCategories.clearOptions();
+                @foreach ($categories as $category)
 
-        @foreach($categories as $category)
+                    if (!excluded.includes('{{ $category->id }}')) {
+                        includeCategories.addOption({
+                            value: '{{ $category->id }}',
+                            text: '{{ $category->name }}'
+                        });
+                    }
 
-        if (!excluded.includes('{{ $category->id }}')) {
-            includeCategories.addOption({
-                value: '{{ $category->id }}',
-                text: '{{ $category->name }}'
-            });
-        }
+                    if (!included.includes('{{ $category->id }}')) {
+                        excludeCategories.addOption({
+                            value: '{{ $category->id }}',
+                            text: '{{ $category->name }}'
+                        });
+                    }
+                @endforeach
 
-        if (!included.includes('{{ $category->id }}')) {
-            excludeCategories.addOption({
-                value: '{{ $category->id }}',
-                text: '{{ $category->name }}'
-            });
-        }
+                includeCategories.refreshOptions(false);
+                excludeCategories.refreshOptions(false);
+            }
 
-        @endforeach
+            function syncProductDropdowns() {
 
-        includeCategories.refreshOptions(false);
-        excludeCategories.refreshOptions(false);
-    }
+                const included = includeProducts.getValue();
+                const excluded = excludeProducts.getValue();
 
-    function syncProductDropdowns() {
+                includeProducts.clearOptions();
+                excludeProducts.clearOptions();
 
-        const included = includeProducts.getValue();
-        const excluded = excludeProducts.getValue();
+                @foreach ($products as $product)
 
-        includeProducts.clearOptions();
-        excludeProducts.clearOptions();
+                    if (!excluded.includes('{{ $product->id }}')) {
+                        includeProducts.addOption({
+                            value: '{{ $product->id }}',
+                            text: '{{ $product->name }}'
+                        });
+                    }
 
-        @foreach($products as $product)
+                    if (!included.includes('{{ $product->id }}')) {
+                        excludeProducts.addOption({
+                            value: '{{ $product->id }}',
+                            text: '{{ $product->name }}'
+                        });
+                    }
+                @endforeach
 
-        if (!excluded.includes('{{ $product->id }}')) {
-            includeProducts.addOption({
-                value: '{{ $product->id }}',
-                text: '{{ $product->name }}'
-            });
-        }
+                includeProducts.refreshOptions(false);
+                excludeProducts.refreshOptions(false);
+            }
 
-        if (!included.includes('{{ $product->id }}')) {
-            excludeProducts.addOption({
-                value: '{{ $product->id }}',
-                text: '{{ $product->name }}'
-            });
-        }
+            includeCategories.on('change', syncCategoryDropdowns);
+            excludeCategories.on('change', syncCategoryDropdowns);
 
-        @endforeach
+            includeProducts.on('change', syncProductDropdowns);
+            excludeProducts.on('change', syncProductDropdowns);
 
-        includeProducts.refreshOptions(false);
-        excludeProducts.refreshOptions(false);
-    }
+            syncCategoryDropdowns();
+            syncProductDropdowns();
 
-    includeCategories.on('change', syncCategoryDropdowns);
-    excludeCategories.on('change', syncCategoryDropdowns);
+            // SYNC COUPON TYPE & VALUE UNIT (% vs ₹)
+            const couponTypeSelect = document.getElementById('couponTypeSelect');
+            const couponValueHelp = document.getElementById('couponValueHelp');
+            const couponValueUnit = document.getElementById('couponValueUnit');
+            const couponValueInput = document.getElementById('couponValueInput');
 
-    includeProducts.on('change', syncProductDropdowns);
-    excludeProducts.on('change', syncProductDropdowns);
+            function syncCouponType() {
+                if (!couponTypeSelect) return;
+                const isPercent = couponTypeSelect.value === 'percent';
 
-    syncCategoryDropdowns();
-    syncProductDropdowns();
+                if (couponValueHelp) {
+                    couponValueHelp.textContent = isPercent ? 'Discount percentage (%)' : 'Discount value (₹)';
+                }
+                if (couponValueUnit) {
+                    couponValueUnit.textContent = isPercent ? '%' : '₹';
+                }
+                if (couponValueInput) {
+                    if (isPercent) {
+                        couponValueInput.setAttribute('max', '100');
+                        couponValueInput.setAttribute('placeholder', 'e.g. 10');
+                    } else {
+                        couponValueInput.removeAttribute('max');
+                        couponValueInput.setAttribute('placeholder', '0');
+                    }
+                }
+            }
 
-});
+            if (couponTypeSelect) {
+                couponTypeSelect.addEventListener('change', syncCouponType);
+                syncCouponType();
+            }
 
-</script>
-
+        });
+    </script>
 @endpush

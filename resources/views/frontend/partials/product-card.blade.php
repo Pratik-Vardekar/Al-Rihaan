@@ -46,7 +46,26 @@
             ? strip_tags($cardProduct->specification)
             : '');
 
-    $isOutOfStock = isset($cardProduct->quantity) && (int) $cardProduct->quantity <= 0;
+    // Stock and default variant resolution
+    $defaultVariantId = null;
+    $defaultSize = null;
+    $isOutOfStock = false;
+
+    if ($cardProduct->relationLoaded('variants') && $cardProduct->variants->isNotEmpty()) {
+        $firstInStock = $cardProduct->variants->where('status', 1)->first(fn($v) => (int) ($v->quantity ?? 0) > 0);
+        $firstVar = $firstInStock ?: $cardProduct->variants->where('status', 1)->first();
+        if ($firstVar) {
+            $defaultVariantId = $firstVar->id;
+            $vAttr = $firstVar->relationLoaded('variantAttributes') ? $firstVar->variantAttributes->first() : null;
+            $defaultSize = $vAttr ? optional($vAttr->attributeValue)->value : ($firstVar->sku ?: null);
+        }
+        $totalVariantStock = (int) $cardProduct->variants->where('status', 1)->sum('quantity');
+        $isOutOfStock = $totalVariantStock <= 0 && ((int) ($cardProduct->quantity ?? 0) <= 0);
+    } elseif (method_exists($cardProduct, 'isOutOfStock')) {
+        $isOutOfStock = $cardProduct->isOutOfStock();
+    } else {
+        $isOutOfStock = isset($cardProduct->quantity) && (int) $cardProduct->quantity <= 0;
+    }
 @endphp
 
 <div class="product-card">
@@ -114,8 +133,12 @@
         </div>
 
         <!-- Add to Cart -->
-        <button class="add-cart-btn js-rel-add-cart" type="button" data-product-id="{{ $cardProduct->id }}"
-            data-url="{{ route('cart.add', $cardProduct->id) }}" @if ($isOutOfStock) disabled @endif>
+        <button class="add-cart-btn js-rel-add-cart js-add-to-cart" type="button" 
+            data-product-id="{{ $cardProduct->id }}"
+            data-variant-id="{{ $defaultVariantId ?? '' }}"
+            data-size="{{ $defaultSize ?? '' }}"
+            data-url="{{ route('cart.add', $cardProduct->id) }}" 
+            @if ($isOutOfStock) disabled @endif>
 
             <i data-lucide="shopping-cart"></i>
             {{ $isOutOfStock ? 'Out of Stock' : 'Add to Cart' }}

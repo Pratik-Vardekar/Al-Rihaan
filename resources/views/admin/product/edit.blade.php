@@ -4,7 +4,8 @@
     <div class="container-fluid my-2">
         <div class="d-flex flex-column flex-sm-row align-items-sm-center justify-content-between mb-4 gap-3">
             <div>
-                <h4 class="mb-1">Edit Product</h4>
+                <h4 class="mb-1">Edit Product<h6>(Product image size : 800*800)</h6>
+                </h4>
                 <p class="text-muted mb-0">Update product details</p>
             </div>
             @if ($product->slug)
@@ -235,15 +236,19 @@
                         @enderror
                     </div>
 
+                    @php
+                        $effectiveProductType = old(
+                            'product_type',
+                            $product->variants && $product->variants->count() > 0 ? 'variable' : $product->product_type,
+                        );
+                    @endphp
                     <div class="col-md-4">
                         <label class="form-label">Product Type</label>
                         <select name="product_type" class="form-select">
-                            <option value="simple"
-                                {{ old('product_type', $product->product_type) == 'simple' ? 'selected' : '' }}>
+                            <option value="simple" {{ $effectiveProductType == 'simple' ? 'selected' : '' }}>
                                 Simple Product
                             </option>
-                            <option value="variable"
-                                {{ old('product_type', $product->product_type) == 'variable' ? 'selected' : '' }}>
+                            <option value="variable" {{ $effectiveProductType == 'variable' ? 'selected' : '' }}>
                                 Variable Product
                             </option>
                         </select>
@@ -378,8 +383,8 @@
                                                     </div>
                                                 </div>
                                                 <div class="card-body p-3">
-                                                    <div class="row g-3 align-items-end">
-                                                        <div class="col-md-2 col-sm-6">
+                                                    <div class="row g-3 align-items-start">
+                                                        <div class="col-lg col-md-4 col-sm-6">
                                                             <label class="form-label small fw-bold">Size / Volume <span
                                                                     class="text-danger">*</span></label>
                                                             <input type="text"
@@ -392,7 +397,7 @@
                                                                 value="Size">
                                                             <small class="text-muted">Bottle volume</small>
                                                         </div>
-                                                        <div class="col-md-2 col-sm-6">
+                                                        <div class="col-lg col-md-4 col-sm-6">
                                                             <label class="form-label small fw-bold">Variant SKU</label>
                                                             <input type="text"
                                                                 name="variants[{{ $index }}][sku]"
@@ -400,7 +405,7 @@
                                                                 value="{{ $skuVal }}" placeholder="e.g. AR-5.5ML">
                                                             <small class="text-muted">Inventory SKU</small>
                                                         </div>
-                                                        <div class="col-md-2 col-sm-6">
+                                                        <div class="col-lg col-md-4 col-sm-6">
                                                             <label class="form-label small fw-bold">MRP Price (₹) <span
                                                                     class="text-danger">*</span></label>
                                                             <div class="input-group">
@@ -413,7 +418,7 @@
                                                             </div>
                                                             <small class="text-muted">Original MRP</small>
                                                         </div>
-                                                        <div class="col-md-2 col-sm-6">
+                                                        <div class="col-lg col-md-4 col-sm-6">
                                                             <label class="form-label small fw-bold">Selling Price (₹) <span
                                                                     class="text-danger">*</span></label>
                                                             <div class="input-group">
@@ -426,7 +431,7 @@
                                                             </div>
                                                             <small class="text-muted">Customer price</small>
                                                         </div>
-                                                        <div class="col-md-2 col-sm-6">
+                                                        <div class="col-lg col-md-4 col-sm-6">
                                                             <label class="form-label small fw-bold">Stock Quantity <span
                                                                     class="text-danger">*</span></label>
                                                             <input type="number" min="0"
@@ -435,25 +440,52 @@
                                                                 placeholder="50" required>
                                                             <small class="text-muted">Available bottles</small>
                                                         </div>
-                                                        <div class="col-md-2 col-sm-6">
-                                                            <label class="form-label small fw-bold">Bottle Image</label>
-                                                            <input type="file"
-                                                                name="variants[{{ $index }}][image]"
-                                                                class="form-control variant-image-input" accept="image/*">
-                                                            <div
-                                                                class="variant-image-preview mt-1 {{ $variant->image ? '' : 'd-none' }}">
-                                                                @if ($variant->image)
-                                                                    <img src="{{ asset('backend/assets/images/product/' . $variant->image) }}"
-                                                                        class="rounded border"
-                                                                        style="width: 42px; height: 42px; object-fit: cover;">
-                                                                    <input type="hidden"
-                                                                        name="variants[{{ $index }}][old_image]"
-                                                                        value="{{ $variant->image }}">
-                                                                @else
-                                                                    <img src="" class="rounded border"
-                                                                        style="width: 42px; height: 42px; object-fit: cover;">
-                                                                @endif
+                                                    </div>
+
+                                                    @php
+                                                        $variantImageUrl = $variant->image
+                                                            ? $product->resolveImageUrl($variant->image, '')
+                                                            : '';
+                                                    @endphp
+                                                    <div
+                                                        class="variant-bottle-box mt-3 p-2 px-3 rounded border bg-light-subtle d-flex flex-wrap align-items-center justify-content-between gap-3">
+                                                        <div class="d-flex align-items-center gap-3 flex-grow-1">
+                                                            <div class="variant-image-preview rounded border bg-white d-flex align-items-center justify-content-center flex-shrink-0 overflow-hidden"
+                                                                style="width: 56px; height: 56px;">
+                                                                <img src="{{ $variantImageUrl }}"
+                                                                    class="variant-preview-img w-100 h-100 {{ $variantImageUrl ? '' : 'd-none' }}"
+                                                                    style="object-fit: cover;" alt="Bottle Image">
+                                                                <i
+                                                                    class="ti ti-photo fs-3 text-muted variant-image-placeholder {{ $variantImageUrl ? 'd-none' : '' }}"></i>
                                                             </div>
+                                                            <div class="flex-grow-1" style="min-width: 220px;">
+                                                                <div class="d-flex align-items-center gap-2 mb-1">
+                                                                    <label class="form-label small fw-bold mb-0">Bottle
+                                                                        Image</label>
+                                                                    <span
+                                                                        class="badge bg-secondary-subtle text-secondary fw-normal"
+                                                                        style="font-size: 11px;">Optional</span>
+                                                                </div>
+                                                                <input type="file"
+                                                                    name="variants[{{ $index }}][image]"
+                                                                    class="form-control form-control-sm variant-image-input"
+                                                                    style="max-width: 340px;" accept="image/*">
+                                                                <small class="text-muted d-block mt-1">Upload a bottle
+                                                                    photo for this size (JPG, PNG, WEBP). Leave blank to use
+                                                                    the main product image.</small>
+                                                            </div>
+                                                        </div>
+                                                        <div class="d-flex align-items-center gap-2">
+                                                            @if ($variant->image)
+                                                                <input type="hidden"
+                                                                    name="variants[{{ $index }}][old_image]"
+                                                                    class="variant-old-image-input"
+                                                                    value="{{ $variant->image }}">
+                                                            @endif
+                                                            <button type="button"
+                                                                class="btn btn-sm btn-outline-danger remove-variant-image-btn {{ $variant->image ? '' : 'd-none' }}">
+                                                                <i class="ti ti-x me-1"></i> Remove Image
+                                                            </button>
                                                         </div>
                                                     </div>
 
@@ -1253,10 +1285,13 @@
                 }
             }
 
+            let nextVariantIndex = variantWrapper ? variantWrapper.querySelectorAll('.variant-item').length : 0;
+
             function createVariantCard(size = '', customMrp = null, customSelling = null, customQty = 50,
                 customSku = '') {
                 ensureVariableType();
-                const index = variantWrapper.querySelectorAll('.variant-item').length;
+                const index = nextVariantIndex++;
+                const displayNum = variantWrapper.querySelectorAll('.variant-item').length + 1;
                 const base = getProductBasePrices();
                 const skuBase = getProductSkuBase();
 
@@ -1287,7 +1322,7 @@
                 <div class="variant-item card border shadow-none mb-3" data-variant-index="${index}">
                     <div class="card-header bg-light d-flex justify-content-between align-items-center py-2 px-3">
                         <div class="d-flex align-items-center gap-2">
-                            <span class="badge bg-secondary variant-num-badge">#${index + 1}</span>
+                            <span class="badge bg-secondary variant-num-badge">#${displayNum}</span>
                             <span class="badge bg-primary px-3 py-1 fs-6 variant-size-badge">${finalSize || 'Variant'}</span>
                             <span class="badge bg-white text-dark border variant-price-tag">₹${finalSelling || '0.00'}</span>
                             <span class="variant-discount-badge"></span>
@@ -1299,19 +1334,19 @@
                         </div>
                     </div>
                     <div class="card-body p-3">
-                        <div class="row g-3 align-items-end">
-                            <div class="col-md-2 col-sm-6">
+                        <div class="row g-3 align-items-start">
+                            <div class="col-lg col-md-4 col-sm-6">
                                 <label class="form-label small fw-bold">Size / Volume <span class="text-danger">*</span></label>
                                 <input type="text" name="variants[${index}][attributes][0][value]" class="form-control variant-size-input" value="${finalSize}" placeholder="e.g. 5.5 ML" required>
                                 <input type="hidden" name="variants[${index}][attributes][0][attribute]" value="Size">
                                 <small class="text-muted">Bottle volume</small>
                             </div>
-                            <div class="col-md-2 col-sm-6">
+                            <div class="col-lg col-md-4 col-sm-6">
                                 <label class="form-label small fw-bold">Variant SKU</label>
                                 <input type="text" name="variants[${index}][sku]" class="form-control variant-sku-input" value="${finalSku}" placeholder="e.g. AR-5.5ML">
                                 <small class="text-muted">Inventory SKU</small>
                             </div>
-                            <div class="col-md-2 col-sm-6">
+                            <div class="col-lg col-md-4 col-sm-6">
                                 <label class="form-label small fw-bold">MRP Price (₹) <span class="text-danger">*</span></label>
                                 <div class="input-group">
                                     <span class="input-group-text">₹</span>
@@ -1319,7 +1354,7 @@
                                 </div>
                                 <small class="text-muted">Original MRP</small>
                             </div>
-                            <div class="col-md-2 col-sm-6">
+                            <div class="col-lg col-md-4 col-sm-6">
                                 <label class="form-label small fw-bold">Selling Price (₹) <span class="text-danger">*</span></label>
                                 <div class="input-group">
                                     <span class="input-group-text">₹</span>
@@ -1327,17 +1362,33 @@
                                 </div>
                                 <small class="text-muted">Customer price</small>
                             </div>
-                            <div class="col-md-2 col-sm-6">
+                            <div class="col-lg col-md-4 col-sm-6">
                                 <label class="form-label small fw-bold">Stock Quantity <span class="text-danger">*</span></label>
                                 <input type="number" min="0" name="variants[${index}][quantity]" class="form-control" value="${customQty}" placeholder="50" required>
                                 <small class="text-muted">Available bottles</small>
                             </div>
-                            <div class="col-md-2 col-sm-6">
-                                <label class="form-label small fw-bold">Bottle Image</label>
-                                <input type="file" name="variants[${index}][image]" class="form-control variant-image-input" accept="image/*">
-                                <div class="variant-image-preview mt-1 d-none">
-                                    <img src="" class="rounded border" style="width: 42px; height: 42px; object-fit: cover;">
+                        </div>
+
+                        <div class="variant-bottle-box mt-3 p-2 px-3 rounded border bg-light-subtle d-flex flex-wrap align-items-center justify-content-between gap-3">
+                            <div class="d-flex align-items-center gap-3 flex-grow-1">
+                                <div class="variant-image-preview rounded border bg-white d-flex align-items-center justify-content-center flex-shrink-0 overflow-hidden"
+                                    style="width: 56px; height: 56px;">
+                                    <img src="" class="variant-preview-img w-100 h-100 d-none" style="object-fit: cover;" alt="Bottle Image">
+                                    <i class="ti ti-photo fs-3 text-muted variant-image-placeholder"></i>
                                 </div>
+                                <div class="flex-grow-1" style="min-width: 220px;">
+                                    <div class="d-flex align-items-center gap-2 mb-1">
+                                        <label class="form-label small fw-bold mb-0">Bottle Image</label>
+                                        <span class="badge bg-secondary-subtle text-secondary fw-normal" style="font-size: 11px;">Optional</span>
+                                    </div>
+                                    <input type="file" name="variants[${index}][image]" class="form-control form-control-sm variant-image-input" style="max-width: 340px;" accept="image/*">
+                                    <small class="text-muted d-block mt-1">Upload a bottle photo for this size (JPG, PNG, WEBP). Leave blank to use the main product image.</small>
+                                </div>
+                            </div>
+                            <div class="d-flex align-items-center gap-2">
+                                <button type="button" class="btn btn-sm btn-outline-danger remove-variant-image-btn d-none">
+                                    <i class="ti ti-x me-1"></i> Remove Image
+                                </button>
                             </div>
                         </div>
 
@@ -1420,12 +1471,17 @@
                         const card = e.target.closest('.variant-item');
                         const previewContainer = card.querySelector('.variant-image-preview');
                         const previewImg = previewContainer ? previewContainer.querySelector('img') : null;
+                        const placeholder = previewContainer ? previewContainer.querySelector(
+                            '.variant-image-placeholder') : null;
+                        const removeBtn = card.querySelector('.remove-variant-image-btn');
 
                         if (file && previewContainer && previewImg) {
                             const reader = new FileReader();
                             reader.onload = function(evt) {
                                 previewImg.src = evt.target.result;
-                                previewContainer.classList.remove('d-none');
+                                previewImg.classList.remove('d-none');
+                                if (placeholder) placeholder.classList.add('d-none');
+                                if (removeBtn) removeBtn.classList.remove('d-none');
                             };
                             reader.readAsDataURL(file);
                         }
@@ -1466,6 +1522,28 @@
                     const btn = e.target.closest('.remove-attribute-btn');
                     const row = btn.closest('.attribute-row');
                     if (row) row.remove();
+                }
+
+                if (e.target.closest('.remove-variant-image-btn')) {
+                    const card = e.target.closest('.variant-item');
+                    if (card) {
+                        const fileInput = card.querySelector('.variant-image-input');
+                        const previewContainer = card.querySelector('.variant-image-preview');
+                        const previewImg = previewContainer ? previewContainer.querySelector('img') : null;
+                        const placeholder = previewContainer ? previewContainer.querySelector(
+                            '.variant-image-placeholder') : null;
+                        const oldInput = card.querySelector('.variant-old-image-input');
+                        const removeBtn = card.querySelector('.remove-variant-image-btn');
+
+                        if (fileInput) fileInput.value = '';
+                        if (oldInput) oldInput.value = '';
+                        if (previewImg) {
+                            previewImg.src = '';
+                            previewImg.classList.add('d-none');
+                        }
+                        if (placeholder) placeholder.classList.remove('d-none');
+                        if (removeBtn) removeBtn.classList.add('d-none');
+                    }
                 }
 
                 if (e.target.closest('.removeVariant')) {
